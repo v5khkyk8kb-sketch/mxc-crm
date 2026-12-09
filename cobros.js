@@ -1,0 +1,345 @@
+/* Cobros (7/12): Mercado Pago dentro de Ventas.
+   - "Cobrar con Mercado Pago": crea el link de pago de ESA venta (función mercadopago) y lo manda por WhatsApp o lo copia.
+     Cuando el cliente paga, la venta pasa sola a "Para enviar" con la comisión descontada de la ganancia (y avisa por Telegram).
+   - "Pagos de Mercado Pago": lo que entró a la cuenta en los últimos 30 días; los que no vienen de un link se asignan a mano.
+   La ganancia: total − costo de los perfumes ($140 c/u) − lo que te cuesta la entrega − comisión de ML o MP. */
+let PAGOS_MP = null;
+const mpLlamar = async cuerpo => {
+  const r = await fetch(CFG.url + '/functions/v1/mercadopago', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await tokenSesion(), apikey: CFG.key }, body: JSON.stringify(cuerpo) });
+  return r.json().catch(() => ({ ok: false, error: 'Mercado Pago no respondió (' + r.status + ')' }));
+};
+const ultimoRecargo = () => { try { return localStorage.getItem('mp-recargo') || '0'; } catch (_) { return '0'; } };
+
+// manda el link de pago por WhatsApp (si no se puede, copia el mensaje)
+async function mandarLinkPago(e, link, boton) {
+  const texto = 'Hola! Te paso el link para pagar con Mercado Pago: ' + link + '\nApenas se acredita te aviso y coordinamos la entrega 🙌';
+  if (!e || e.no_contactar || !hayWA(e)) { await navigator.clipboard.writeText(texto).catch(() => {}); return toast('Sin WhatsApp para este cliente: te copié el mensaje con el link'); }
+  if (boton) boton.disabled = true;
+  try {
+    const j = await llamarWA({ empresa_id: e.id, texto });
+    if (!j.ok) { await navigator.clipboard.writeText(texto).catch(() => {}); throw new Error((j.codigo === 'fuera_de_ventana' ? 'Pasaron más de 24 h desde su último mensaje: WhatsApp no deja mandar texto libre. ' : (j.error || 'WhatsApp no aceptó el mensaje') + '. ') + 'Te copié el mensaje con el link.'); }
+    const f = j.fila || {};
+    if (!f.id || !S.mensajes.some(m => String(m.id) === String(f.id))) agregarEnviado({ id: f.id || 'n' + Date.now(), empresa_id: e.id, canal: 'whatsapp', direccion: 'out', fecha: f.fecha || ahora(), resumen: f.resumen || texto.slice(0, 300), externo_id: f.externo_id || null }, j.aviso);
+    toast('Link de pago enviado por WhatsApp');
+  } catch (err) { alert(err.message); } finally { if (boton) boton.disabled = false; }
+}
+// Cotizar → "Venta + link de Mercado Pago": registra la venta, crea el link y ofrece mandarlo, todo junto
+async function ventaConLink(e, C, r, boton) {
+  if (boton.disabled) return;
+  const v = registrarVenta(e, C, r, true); if (!v) return;   // canceló alguno de los datos
+  boton.disabled = true; boton.textContent = 'Creando link…';
+  try {
+    await sincronizando;   // la venta tiene que existir en la base (número de venta) antes de pedir el link
+    if (typeof v.id !== 'number') { await new Promise(x => setTimeout(x, 1500)); await sincronizando; }
+    if (typeof v.id !== 'number') throw new Error('La venta quedó guardada, pero todavía no subió a la base. Creá el link desde Ventas en un rato.');
+    const rec = prompt('Recargo por Mercado Pago (%), sobre ' + pesos(v.total) + ':', ultimoRecargo()); if (rec === null) { location.hash = '#/ventas'; return; }
+    const pct = Math.max(0, Math.min(30, +String(rec).replace(',', '.') || 0)); try { localStorage.setItem('mp-recargo', String(pct)); } catch (_) {}
+    const j = await mpLlamar({ accion: 'link', venta_id: v.id, recargo: pct });
+    if (!j.ok) throw new Error('La venta quedó registrada, pero no se creó el link: ' + j.error);
+    v.mp_link = j.link;
+    if (confirm('Link creado por ' + pesos(j.monto) + '.\n\n¿Se lo mando a ' + e.nombre + ' por WhatsApp?')) await mandarLinkPago(e, j.link);
+    else { await navigator.clipboard.writeText(j.link).catch(() => {}); toast('Link copiado'); }
+  } catch (err) { alert(err.message); }
+  finally { boton.disabled = false; location.hash = '#/ventas'; }
+}
+
+// línea de ganancia con su desglose
+function detalleGanancia(v) {
+  if (v.ganancia == null) return v.costo == null ? ' · ganancia: falta el costo de algún producto' : '';
+  return ' · ganancia ' + pesos(v.ganancia) + ' (costo ' + pesos(v.costo || 0) + (v.comision ? ', comisión ' + pesos(v.comision) : '') + ')';
+}
+
+// bloque de cobro de una venta (en la tarjeta de Ventas): Mercado Pago + comprobante de transferencia
+function cobroVenta(v) { const c = cobroVentaMP(v); const comp = bloqueComprobante(v); if (comp) c.append(comp); return c; }
+
+/* Comprobante de transferencia (7/12): subís la foto o el PDF que te mandó el cliente y la venta queda pagada ("Para enviar").
+   Se guarda privado en la base (bucket "comprobantes", conexión 29) y se ve acá mismo, sin abrir otra pestaña. */
+const esArchivoComp = v => /^archivo:/.test(v.comprobante || '');
+function bloqueComprobante(v) {
+  if (!db || typeof v.id !== 'number' || v.mp_pago_id) return null;
+  const caja = h('div', { class: 'comp' });
+  if (esArchivoComp(v)) {
+    const ver = h('button', { class: 'sec', type: 'button', onclick: async () => {
+      const prev = caja.querySelector('.comp-vista'); if (prev) { prev.remove(); ver.textContent = 'Ver comprobante'; return; }
+      ver.disabled = true;
+      const camino = v.comprobante.slice(8), { data, error } = await db.storage.from('comprobantes').createSignedUrl(camino, 300);
+      ver.disabled = false;
+      if (error) return toast('No pude abrir el comprobante: ' + error.message);
+      caja.append(h('div', { class: 'comp-vista' }, /\.pdf$/i.test(camino) ? h('iframe', { title: 'Comprobante de ' + v.cliente, src: data.signedUrl }) : h('img', { alt: 'Comprobante de ' + v.cliente, src: data.signedUrl })));
+      ver.textContent = 'Ocultar comprobante';
+    } }, 'Ver comprobante');
+    caja.append(h('div', { class: 'row' }, h('small', { class: 'pagado sp' }, ico('check', 16), ' Comprobante cargado'), ver));
+    return caja;
+  }
+  if (v.estado !== 'Falta pago') return null;
+  const inp = h('input', { type: 'file', accept: 'image/*,application/pdf', hidden: true, onchange: async () => {
+    const f = inp.files[0]; if (!f) return;
+    if (f.size > 5 * 1024 * 1024) return toast('El archivo pesa más de 5 MB');
+    if (!confirm('¿Marcar la venta de ' + v.cliente + ' (' + pesos(v.total) + ') como pagada con este comprobante?')) { inp.value = ''; return; }
+    lbl.classList.add('ocupado'); lbl.lastChild.textContent = ' Subiendo…';
+    const ext = (f.name.match(/\.(jpe?g|png|webp|heic|pdf)$/i) || ['', f.type === 'application/pdf' ? 'pdf' : 'jpg'])[1].toLowerCase();
+    const camino = 'ventas/' + v.id + '/' + Date.now() + '.' + ext;
+    const { error } = await db.storage.from('comprobantes').upload(camino, f, { contentType: f.type || undefined, upsert: false });
+    if (error) { lbl.classList.remove('ocupado'); lbl.lastChild.textContent = ' Subir comprobante de transferencia'; inp.value = '';
+      return alert('No se subió: ' + (/bucket|not found/i.test(error.message) ? 'falta correr db/conexiones/29-gastos.sql' : error.message)); }
+    v.comprobante = 'archivo:' + camino; v.estado = 'Para enviar'; guardar();
+    if (v.empresa_id != null) nota(v.empresa_id, 'nota', 'interno', 'Pago por transferencia: comprobante cargado (' + pesos(v.total) + ')');
+    toast('Venta pagada: pasó a "Para enviar"'); ruta();
+  } });
+  const lbl = h('label', { class: 'btn sec subir-comp' }, inp, ico('receipt', 18), ' Subir comprobante de transferencia');
+  caja.append(lbl);
+  return caja;
+}
+function cobroVentaMP(v) {
+  const caja = h('div', { class: 'cobro' });
+  if (v.mp_pago_id) { caja.append(h('small', { class: 'pagado' }, ico('check', 16), ' Pagada por Mercado Pago' + (v.pagado_en ? ' el ' + fmtF(String(v.pagado_en).slice(0, 10)) : ''))); return caja; }
+  if (v.estado !== 'Falta pago' || typeof v.id !== 'number' || !db) return caja;
+  const e = POR_ID.get(v.empresa_id);
+  const mandar = (link, boton) => mandarLinkPago(e, link, boton);
+  const pintarLink = link => caja.replaceChildren(h('small', {}, 'Link de pago: ', h('code', {}, link.replace(/^https:\/\//, '').slice(0, 48) + '…')),
+    h('div', { class: 'row' }, h('button', { class: 'sec', type: 'button', onclick: () => navigator.clipboard.writeText(link).then(() => toast('Link copiado'), () => toast('No pude copiar')) }, 'Copiar link'),
+      e && !e.no_contactar && h('button', { type: 'button', onclick: ev => mandar(link, ev.currentTarget) }, ico('message', 18), ' Mandar por WhatsApp')));
+  if (v.mp_link) { pintarLink(v.mp_link); return caja; }
+  caja.append(h('button', { class: 'sec', type: 'button', onclick: async ev => {
+    const b = ev.currentTarget; if (b.disabled) return;
+    const rec = prompt('Recargo por Mercado Pago (%), sobre ' + pesos(v.total) + ':', ultimoRecargo()); if (rec === null) return;
+    const pct = Math.max(0, Math.min(30, +String(rec).replace(',', '.') || 0)); try { localStorage.setItem('mp-recargo', String(pct)); } catch (_) {}
+    b.disabled = true; b.textContent = 'Creando link…';
+    const j = await mpLlamar({ accion: 'link', venta_id: v.id, recargo: pct });
+    if (!j.ok) { b.disabled = false; b.replaceChildren(ico('link', 18), ' Cobrar con Mercado Pago'); return alert('No se creó el link:\n' + j.error); }
+    v.mp_link = j.link; toast('Link creado por ' + pesos(j.monto)); pintarLink(j.link);
+  } }, ico('link', 18), ' Cobrar con Mercado Pago'));
+  return caja;
+}
+
+// sección de pagos (al final de Ventas)
+/* Trae las ventas de la base (la base aplica pagos de MP, comisiones y ganancia por su cuenta) sin recargar todo el CRM.
+   Si algo cambió y estás en Ventas, redibuja una vez. No pisa ventas con cambios locales sin subir. */
+let REFRESCO_VENTAS = 0;
+async function refrescarVentas(forzar, redibujar) {
+  if (!db || (!forzar && Date.now() - REFRESCO_VENTAS < 60000)) return false;
+  REFRESCO_VENTAS = Date.now();
+  try {
+    const filas = await traerTodo('ventas'); let cambio = false;
+    for (const f of filas) {
+      const nueva = { ...f, total: +f.total, costo: f.costo == null ? null : +f.costo, ganancia: f.ganancia == null ? null : +f.ganancia };
+      const i = S.ventas.findIndex(v => v.id === f.id), js = JSON.stringify(aFila('ventas', nueva));
+      if (i < 0) { S.ventas.push(nueva); VISTO.ventas.set(String(f.id), js); cambio = true; continue; }
+      const local = JSON.stringify(aFila('ventas', S.ventas[i]));
+      if (local !== VISTO.ventas.get(String(f.id))) continue;   // la editaste y no se subió todavía: no la piso
+      const viejo = S.ventas[i], distinto = local !== js || Object.keys(nueva).some(k => JSON.stringify(nueva[k]) !== JSON.stringify(viejo[k]));   // también comisión, pago de MP, etc.
+      if (distinto) { S.ventas[i] = nueva; VISTO.ventas.set(String(f.id), js); cambio = true; if (viejo.estado === 'Falta pago' && nueva.estado !== 'Falta pago') etapaSegunVenta(nueva); }   // se cobró (ej. pago de MP): el cliente pasa a Ganado
+    }
+    if (cambio && (!forzar || redibujar) && /^#\/(ventas|mercadolibre)/.test(location.hash)) ruta();
+    return cambio;
+  } catch (err) { if (forzar && !redibujar) toast('No pude traer las ventas: ' + err.message); return false; }
+}
+function seccionPagosMP(app) {
+  if (!db) return;
+  const zona = h('div', {}, esqueleto(2));
+  const revisar = h('button', { class: 'sec', type: 'button', onclick: async () => {
+    revisar.disabled = true; revisar.textContent = 'Revisando…';
+    const j = await mpLlamar({ accion: 'sync' });
+    revisar.disabled = false; revisar.textContent = 'Revisar pagos ahora';
+    if (!j.ok) return alert(j.error);
+    toast(j.revisados + ' pagos revisados' + (j.ventas_pagadas ? ' · ' + j.ventas_pagadas + ' ventas pagadas' : ''));
+    PAGOS_MP = null; await refrescarVentas(true); ruta();
+  } }, 'Revisar pagos ahora');
+  app.append(h('h3', {}, 'Pagos de Mercado Pago'), h('small', { class: 'directo' }, 'Entran solos cada 15 minutos (y al instante cuando pagan un link del CRM). Los que no vienen de un link se asignan a su venta acá.'), h('div', { class: 'row' }, revisar), zona);
+  (async () => {
+    if (!PAGOS_MP) {
+      const { data, error } = await db.from('pagos_mp').select('id,estado,monto,comision,pagador,descripcion,metodo,aprobado,fecha,venta_id,origen').order('fecha', { ascending: false }).limit(80);
+      if (error) return zona.replaceChildren(h('div', { class: 'banner bad' }, /does not exist|schema cache/i.test(error.message) ? 'Falta correr db/conexiones/21-ganancia-y-mercadopago.sql.' : error.message));
+      PAGOS_MP = (data || []).filter(p => p.origen !== 'mercadolibre').slice(0, 40);   // las ventas de Mercado Libre también pasan por MP: esas ya entran por la sincronización de ML
+    }
+    if (!document.body.contains(zona)) return;
+    if (!PAGOS_MP.length) return zona.replaceChildren(vacio('Todavía no hay pagos de links del CRM ni transferencias por Mercado Pago (los de Mercado Libre se ven en sus ventas).', 'cash'));
+    const pendientes = S.ventas.filter(v => v.estado === 'Falta pago' && typeof v.id === 'number');
+    const EST = { approved: 'aprobado', pending: 'pendiente', in_process: 'en proceso', rejected: 'rechazado', refunded: 'devuelto', cancelled: 'cancelado', charged_back: 'contracargo' };
+    zona.replaceChildren(...PAGOS_MP.map(p => {
+      const venta = p.venta_id && S.ventas.find(v => v.id === p.venta_id);
+      const sel = !p.venta_id && p.estado === 'approved' && pendientes.length ? h('select', { 'aria-label': 'Venta de este pago' }, h('option', { value: '' }, 'Asignar a la venta…'),
+        pendientes.slice().sort((a, b) => Math.abs(a.total - p.monto) - Math.abs(b.total - p.monto)).map(v => h('option', { value: v.id }, v.cliente + ' · ' + pesos(v.total) + ' · ' + fmtF(v.fecha)))) : null;
+      return h('div', { class: 'card' + (p.estado === 'approved' && !p.venta_id ? ' aviso p1' : '') },
+        h('div', { class: 'row' }, h('div', { class: 'sp' }, h('b', {}, pesos(p.monto) + ' · ' + (EST[p.estado] || p.estado)), h('small', {}, [p.pagador, p.metodo, p.fecha && fmtF(String(p.fecha).slice(0, 10))].filter(Boolean).join(' · '))),
+          p.comision ? h('small', {}, 'comisión ' + pesos(p.comision)) : null),
+        venta ? h('small', {}, 'Venta: ', h('a', { href: '#/empresa/' + venta.empresa_id }, venta.cliente)) : p.descripcion ? h('small', {}, p.descripcion) : null,
+        sel && h('div', { class: 'row' }, sel, h('button', { class: 'sec', type: 'button', onclick: async ev => {
+          if (!sel.value) return toast('Elegí la venta');
+          ev.currentTarget.disabled = true;
+          const { data, error } = await db.rpc('mp_aplicar_pago', { p_id: p.id, p_venta: +sel.value });
+          if (error || !data || !data.ok) { ev.currentTarget.disabled = false; return alert('No se asignó: ' + ((error && error.message) || (data && data.error) || '')); }
+          toast('Pago asignado: la venta pasó a "Para enviar"'); PAGOS_MP = null; await refrescarVentas(true); ruta();
+        } }, 'Asignar')));
+    }));
+  })();
+}
+
+/* Ganancia por producto (7/12): cuánto deja cada producto. El total de cada venta (con descuento) y su comisión se reparten
+   entre sus productos según el precio de lista. Costo: el de la tabla de productos ($140 por perfume). */
+// título de una publicación de Mercado Libre → perfume de MXC (sin acentos ni mayúsculas). Igual que producto_de_titulo (conexión 21):
+// sin producto si no es un perfume (desodorante, vasos, combos…) o si el título nombra dos perfumes.
+const productoDeTitulo = t => { t = String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  if (/(desodorante|antitranspirante|body\s*splash|\bcremas?\b|\bjabon|\bshampoo|\bvasos?\b|\bcopas?\b|\btermos?\b|\bled\b|sustrato|\bcombos?\b|\bpacks?\b|\bkits?\b|\bsets?\b)/.test(t)) return null;
+  const cods = [[/invictus/, 'MXC-INV'], [/phantom/, 'MXC-PHA'], [/sauvage/, 'MXC-SAU'], [/polo\s*blue/, 'MXC-POL'], [/olympea/, 'MXC-OLY'],
+    [/my\s*way/, 'MXC-MYW'], [/vie\s*est\s*belle/, 'MXC-LVB'], [/\b212\b|vip\s*rose/, 'MXC-212']].filter(([re]) => re.test(t)).map(x => x[1]);
+  return cods.length === 1 ? cods[0] : null; };
+let GPP_PERIODO = 'mes';
+function seccionGananciaProducto(app) {
+  const mes = hoy().slice(0, 7);
+  const d12 = new Date(+mes.slice(0, 4), +mes.slice(5, 7) - 12, 1), desde12 = d12.getFullYear() + '-' + String(d12.getMonth() + 1).padStart(2, '0') + '-01';   // 12 meses calendario, como el gráfico
+  const enPeriodo = v => GPP_PERIODO === 'todo' || (GPP_PERIODO === 'mes' ? String(v.fecha || '').startsWith(mes) : String(v.fecha || '') >= desde12);
+  const filas = {}, sinCosto = new Set();
+  for (const v of S.ventas.filter(x => x.estado !== 'Cancelado' && enPeriodo(x))) {
+    const its = (v.items || []).map(i => ({ c: i.c || productoDeTitulo(i.n), q: +i.q || 1, n: i.n })).filter(i => i.q > 0);
+    const conocidos = its.filter(i => PROD[i.c] && PROD[i.c].p), prom = conocidos.length ? conocidos.reduce((a, i) => a + PROD[i.c].p, 0) / conocidos.length : 1;
+    const precio = i => (PROD[i.c] && PROD[i.c].p) || prom;   // un producto sin reconocer pesa como el promedio de los demás
+    const lista = its.reduce((a, i) => a + precio(i) * i.q, 0) || 1;
+    const cuDe = i => { const p = PROD[i.c]; return p ? p.cu : null; };
+    const costosTabla = its.map(cuDe), todosConCosto = costosTabla.every(c => c != null), sumaTabla = its.reduce((a, i, k) => a + (costosTabla[k] || 0) * i.q, 0);
+    const costoVenta = v.costo != null && isFinite(+v.costo) ? +v.costo : null;   // el costo guardado en la venta manda (es el del día que se vendió)
+    for (const [k0, i] of its.entries()) {
+      const p = PROD[i.c], peso = (precio(i) * i.q) / lista;
+      const k = p ? i.c : 'otro:' + (i.n || '?'), f = filas[k] || (filas[k] = { nombre: p ? p.n : (i.n || 'Producto sin reconocer'), u: 0, ingreso: 0, costo: 0, comision: 0, conCosto: true });
+      f.u += i.q; f.ingreso += (+v.total || 0) * peso; f.comision += (+v.comision || 0) * peso;
+      const cu = costosTabla[k0];
+      if (costoVenta != null) f.costo += todosConCosto && sumaTabla ? costoVenta * (cu * i.q) / sumaTabla : costoVenta * peso;
+      else if (cu == null) { f.conCosto = false; sinCosto.add(f.nombre); } else f.costo += cu * i.q;
+    }
+  }
+  const sel = h('select', { 'aria-label': 'Período', onchange: ev => { GPP_PERIODO = ev.target.value; ruta(); } },
+    [['mes', 'Este mes'], ['12', 'Últimos 12 meses'], ['todo', 'Todo']].map(([k, n]) => h('option', { value: k, selected: k === GPP_PERIODO }, n)));
+  const l = Object.values(filas).sort((a, b) => (b.ingreso - b.costo - b.comision) - (a.ingreso - a.costo - a.comision));
+  app.append(h('h3', {}, 'Ganancia por producto'), h('div', { class: 'row' }, sel));
+  if (!l.length) return app.append(vacio('No hay ventas en este período.', 'chart'));
+  const tot = l.reduce((a, f) => ({ u: a.u + f.u, ingreso: a.ingreso + f.ingreso, gan: a.gan + (f.conCosto ? f.ingreso - f.costo - f.comision : 0) }), { u: 0, ingreso: 0, gan: 0 });
+  app.append(h('div', { class: 'card gpp' }, h('table', {}, h('thead', {}, h('tr', {}, ['Producto', 'Unid.', 'Vendido', 'Costo', 'Comisión', 'Ganancia', 'Margen'].map(t => h('th', {}, t)))),
+    h('tbody', {}, l.map(f => { const g = f.ingreso - f.costo - f.comision;
+      return h('tr', {}, h('td', {}, f.nombre), h('td', {}, f.u), h('td', {}, pesos(f.ingreso)), h('td', {}, f.conCosto ? pesos(f.costo) : '—'), h('td', {}, f.comision ? pesos(f.comision) : '—'),
+        h('td', {}, h('b', {}, f.conCosto ? pesos(g) : '—')), h('td', {}, f.conCosto && f.ingreso ? Math.round(g / f.ingreso * 100) + '%' : '—')); })),
+    h('tfoot', {}, h('tr', {}, h('td', {}, 'Total'), h('td', {}, tot.u), h('td', {}, pesos(tot.ingreso)), h('td', {}), h('td', {}), h('td', {}, h('b', {}, pesos(tot.gan))), h('td', {}, tot.ingreso ? Math.round(tot.gan / tot.ingreso * 100) + '%' : '—')))),
+    sinCosto.size ? h('small', {}, 'Sin costo cargado (no suman a la ganancia): ' + [...sinCosto].join(', ')) : null));
+}
+
+/* Ventas → al pasar a "Enviado": ofrece avisarle al cliente por WhatsApp (no a compras de Mercado Libre, que avisa ML). */
+async function avisarEstadoVenta(v, antes) {
+  if (v.estado !== 'Enviado' || antes === 'Enviado' || v.pago === 'Mercado Libre' || !db) return;
+  const e = POR_ID.get(v.empresa_id); if (!e || e.no_contactar || !hayWA(e)) return;
+  const nom = String(e.nombre || '').split(/\s+/)[0];
+  const texto = prompt('¿Le aviso a ' + e.nombre + ' por WhatsApp que su pedido salió? (podés editar el mensaje; Cancelar = no avisar)',
+    'Hola' + (nom ? ' ' + nom : '') + '! Tu pedido ya salió 🚚 Cualquier cosa me escribís por acá.');
+  if (!texto || !texto.trim()) return;
+  try {
+    const j = await llamarWA({ empresa_id: e.id, texto: texto.trim() });
+    if (!j.ok) {
+      if (j.codigo === 'fuera_de_ventana' && typeof dialogoPlantillaWA === 'function') {   // fuera de las 24 h: solo plantilla aprobada
+        const p = await dialogoPlantillaWA(e); if (!p) return;
+        const jp = await llamarWA({ empresa_id: e.id, plantilla: { nombre: p.nombre, idioma: p.idioma, variables: p.variables, texto: p.texto } });
+        if (!jp.ok) throw new Error(jp.error || 'WhatsApp no aceptó la plantilla');
+        return toast('Aviso de envío mandado (plantilla)');
+      }
+      throw new Error(j.error || 'WhatsApp no aceptó el mensaje');
+    }
+    const f = j.fila || {};
+    if (!f.id || !S.mensajes.some(m => String(m.id) === String(f.id))) agregarEnviado({ id: f.id || 'n' + Date.now(), empresa_id: e.id, canal: 'whatsapp', direccion: 'out', fecha: f.fecha || ahora(), resumen: f.resumen || texto.slice(0, 300), externo_id: f.externo_id || null }, j.aviso);
+    toast('Le avisé a ' + e.nombre + ' que su pedido salió');
+  } catch (err) { alert('No se mandó el aviso:\n' + err.message); }
+}
+
+/* Stock (7/12): se carga en Más → Stock; cada venta lo descuenta sola (base: ventas_stock) y avisa por Telegram al llegar al mínimo. */
+let STOCK = null;   // codigo → { stock, stock_min }
+async function cargarStock(forzar) {
+  if (STOCK && !forzar) return STOCK;
+  if (!db) return (STOCK = {});
+  let { data, error } = await db.from('productos').select('codigo,nombre,stock,stock_min,planilla_nombre,stock_planilla,planilla_at').order('id');
+  if (error && /planilla/.test(error.message)) ({ data, error } = await db.from('productos').select('codigo,nombre,stock,stock_min').order('id'));   // antes de la conexión 31
+  if (error) throw new Error(/stock/.test(error.message) ? 'Falta correr db/conexiones/25-stock.sql' : error.message);
+  STOCK = Object.fromEntries((data || []).map(p => [p.codigo, p]));
+  return STOCK;
+}
+/* Planilla de stock del local ("JOAQUIN CROSSA", conexión 31): la lee el Apps Script cada 30 min. Solo lectura. */
+let PLANILLA = null;
+const normStock = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+async function cargarPlanilla() {
+  if (!db) return (PLANILLA = { filas: [], info: null });
+  const [f, c] = await Promise.all([db.from('stock_planilla').select('fila,seccion,producto,cantidad,cantidad_txt,posiciones').order('fila'), db.from('config').select('valor').eq('clave', 'stock_planilla').maybeSingle()]);
+  const filas = f.error ? [] : (f.data || []), perf = filas.filter(x => /perfum/i.test(x.seccion || ''));   // la planilla es compartida: a MXC solo le sirve el bloque PERFUMES
+  PLANILLA = { filas: perf.length ? perf : filas, info: c.data ? c.data.valor : null, falta: !!f.error };
+  return PLANILLA;
+}
+const filaPlanillaDe = p => { if (!PLANILLA) return null; const k = normStock(p.planilla_nombre || p.nombre); return PLANILLA.filas.find(f => normStock(f.producto) === k && f.cantidad != null) || null; };
+// aviso en Cotizar si se cotiza más de lo que hay
+function avisoStock(items) {
+  const caja = h('div');
+  const pintar = () => {
+    if (!STOCK) return;
+    const faltan = (items || []).filter(i => STOCK[i.c] && STOCK[i.c].stock != null && i.q > STOCK[i.c].stock).map(i => (PROD[i.c] || {}).n + ': ' + (STOCK[i.c].stock > 0 ? 'hay ' + STOCK[i.c].stock : 'sin stock'));
+    caja.replaceChildren(faltan.length ? h('div', { class: 'banner warn' }, ico('ban', 18), h('div', {}, 'Stock: ' + faltan.join(' · '))) : '');
+  };
+  if (STOCK) pintar(); else cargarStock().then(pintar).catch(() => {});
+  return caja;
+}
+function seccionStock(app) {
+  if (!db) return;
+  const zona = h('div', { class: 'card' }, esqueleto(2));
+  app.append(h('h2', {}, 'Stock'), h('small', { class: 'directo' }, 'Cada venta (del CRM o de Mercado Libre) descuenta sola, una cancelada devuelve, y al llegar al mínimo te avisa por Telegram. Si el producto está en la planilla del local, el número se actualiza solo cuando cambia la planilla. Vacío = no se controla.'), zona);
+  Promise.all([cargarStock(true), cargarPlanilla().catch(() => null)]).then(([st]) => {
+    if (!document.body.contains(zona)) return;
+    zona.replaceChildren(h('table', { class: 'stock' }, h('thead', {}, h('tr', {}, ['Producto', 'Hay', 'Avisar con'].map(t => h('th', {}, t)))),
+      h('tbody', {}, Object.values(st).map(p => {
+        const guardarCampo = async (campo, el) => {
+          const v = el.value.trim() === '' ? null : Math.max(0, Math.round(+el.value));
+          if (campo === 'stock_min' && v == null) return;
+          let error, nuevo = v;
+          if (campo === 'stock') { const r = await db.rpc('stock_ajustar', { p_codigo: p.codigo, p_nuevo: v, p_antes: p.stock }); error = r.error; if (!error) nuevo = r.data; }   // guarda la diferencia: si se vendió algo mientras tanto, no se pisa
+          else ({ error } = await db.from('productos').update({ [campo]: v }).eq('codigo', p.codigo));
+          if (error) return toast('No se guardó: ' + error.message);
+          p[campo] = nuevo; const fila = el.closest('tr'), iStock = fila && fila.querySelector('input');
+          if (iStock) iStock.classList.toggle('cero', p.stock != null && p.stock <= p.stock_min);   // rojo si quedó en el mínimo (también al cambiar el mínimo)
+          if (campo === 'stock' && nuevo !== v) { el.value = nuevo ?? ''; toast('Se vendió algo mientras tanto: quedan ' + nuevo); } else toast(campo === 'stock' ? 'Stock guardado' : 'Mínimo guardado');
+        };
+        const iS = h('input', { type: 'number', min: 0, inputmode: 'numeric', placeholder: '—', value: p.stock ?? '', 'aria-label': 'Unidades de ' + p.nombre, class: p.stock != null && p.stock <= p.stock_min ? 'cero' : '', onchange: ev => guardarCampo('stock', ev.target) });
+        const iM = h('input', { type: 'number', min: 0, inputmode: 'numeric', value: p.stock_min ?? 1, 'aria-label': 'Mínimo de ' + p.nombre, onchange: ev => guardarCampo('stock_min', ev.target) });
+        const filaP = h('tr', { class: 'stock-pl' }, h('td', { colspan: 3 }, lineaPlanilla(p)));
+        return [h('tr', {}, h('td', {}, p.nombre), h('td', {}, iS), h('td', {}, iM)), PLANILLA && PLANILLA.filas.length ? filaP : null];
+      }).flat().filter(Boolean))));
+  }).catch(err => zona.replaceChildren(h('div', { class: 'banner bad' }, err.message)));
+}
+
+/* Debajo de cada producto: con qué fila de la planilla del local está conectado (automático por nombre o elegido a mano). */
+function lineaPlanilla(p) {
+  const auto = PLANILLA.filas.find(f => normStock(f.producto) === normStock(p.nombre) && f.cantidad != null);
+  const actual = filaPlanillaDe(p);
+  const sel = h('select', { 'aria-label': 'Fila de la planilla para ' + p.nombre, onchange: async ev => {
+    const v = ev.target.value || null;
+    const { error } = await db.from('productos').update({ planilla_nombre: v, stock_planilla: null }).eq('codigo', p.codigo);   // stock_planilla en blanco: la próxima lectura toma el número de esa fila
+    if (error) return toast('No se guardó: ' + error.message);
+    p.planilla_nombre = v; toast(v ? 'Conectado a "' + v + '": el número se toma en la próxima lectura (cada 30 min)' : 'Vuelve a buscarse por nombre');
+  } }, h('option', { value: '' }, auto ? 'Automático: ' + auto.producto : 'Elegí su fila en la planilla'),
+    PLANILLA.filas.filter(f => f.cantidad != null).map(f => h('option', { value: f.producto, selected: p.planilla_nombre === f.producto }, (f.seccion ? f.seccion + ' · ' : '') + f.producto + ' (' + f.cantidad_txt + ')')));
+  return h('div', { class: 'stock-pl-in' }, h('small', {}, actual ? 'En la planilla: ' + actual.cantidad_txt + (p.planilla_at ? ' · tomado ' + haceTiempo(p.planilla_at) : '') : 'En la planilla:'), sel);
+}
+const haceTiempo = iso => { const m = Math.round((Date.now() - Date.parse(iso)) / 6e4); return m < 1 ? 'recién' : m < 60 ? 'hace ' + m + ' min' : m < 1440 ? 'hace ' + Math.round(m / 60) + ' h' : 'hace ' + Math.round(m / 1440) + ' d'; };
+
+/* Más → Stock del local: el bloque PERFUMES de la planilla "JOAQUIN CROSSA", con buscador. */
+function seccionStockLocal(app) {
+  if (!db) return;
+  const zona = h('div', {}, esqueleto(2));
+  app.append(h('h2', {}, 'Stock del local'), zona);
+  cargarPlanilla().then(P => {
+    if (!document.body.contains(zona)) return;
+    if (P.falta || !P.filas.length) return zona.replaceChildren(h('div', { class: 'banner info' }, ico('bell', 18), h('div', {}, 'Todavía no llegó la planilla del local ("JOAQUIN CROSSA"). Cuando se conecte, acá aparece todo lo que hay, con cantidades y posiciones, y se actualiza solo cada 30 minutos.')));
+    const info = P.info || {}, q = h('input', { type: 'search', placeholder: 'Buscar producto o posición', 'aria-label': 'Buscar en el stock del local' });
+    const lista = h('div');
+    const fila = f => h('div', { class: 'row stock-local-fila' + (f.cantidad === 0 ? ' sin' : '') }, h('span', { class: 'sp' }, f.producto, f.posiciones ? h('small', {}, 'Posición ' + f.posiciones) : null), h('b', {}, f.cantidad_txt || '—'));
+    const grupos = () => { const g = new Map(); P.filas.forEach(f => { const k = f.seccion || 'Otros'; if (!g.has(k)) g.set(k, []); g.get(k).push(f); }); return g; };
+    const pintar = () => {
+      const t = normStock(q.value);
+      if (t) { const r = P.filas.filter(f => normStock(f.producto + ' ' + (f.posiciones || '') + ' ' + (f.seccion || '')).includes(t)); return lista.replaceChildren(h('div', { class: 'card' }, r.length ? r.map(fila) : vacio('Nada con "' + q.value + '"', 'search'))); }
+      lista.replaceChildren(...[...grupos()].map(([sec, fs]) => desplegable('stock:' + sec, h('span', { class: 'emb-fase-tit' }, h('b', {}, sec), h('small', {}, fs.filter(f => f.cantidad === 0).length ? fs.filter(f => f.cantidad === 0).length + ' sin stock' : 'todo con stock')), fs.length, () => [h('div', { class: 'card' }, fs.map(fila))])));
+    };
+    q.addEventListener('input', () => { clearTimeout(pintar.t); pintar.t = setTimeout(pintar, 120); });
+    zona.replaceChildren(h('small', { class: 'directo' }, 'Planilla "' + (info.hoja || 'JOAQUIN CROSSA') + '" · ' + P.filas.length + ' productos · se actualiza sola cada 30 min' + (info.sincronizado ? ' · última lectura ' + haceTiempo(info.sincronizado) : '') + '. Solo se lee: la planilla no se toca desde el CRM.'), q, lista);
+    pintar();
+  }).catch(err => zona.replaceChildren(h('div', { class: 'banner bad' }, err.message)));
+}

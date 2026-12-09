@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es-UY">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0A1428">
+<title>MXC CRM</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MXC CRM">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="futuro.css">
+<link rel="stylesheet" href="interfaz.css">
+</head>
+<body>
+<a class="salto" href="#app" onclick="event.preventDefault();document.getElementById('app').focus()">Saltar al contenido</a>
+<aside id="lateral" aria-label="Menú principal">
+  <nav id="menu-items" aria-label="Secciones"></nav>
+  <div id="pie"><div id="pie-acciones" class="row"></div><span id="sub"></span></div>
+</aside>
+<div id="velo" onclick="cerrarMenu()"></div>
+<header id="top">
+  <button id="menubtn" aria-label="Abrir menú" aria-expanded="false" aria-controls="lateral" onclick="abrirMenu()"></button>
+  <a href="#/hoy" id="logo-link" aria-label="MXC, ir a Hoy"><img src="logo.png" id="logo" alt="MXC"></a>
+  <span id="tit"></span><span class="sp"></span>
+  <button id="buscarbtn" aria-label="Buscar (Cmd+K)" onclick="abrirPaleta()"></button>
+</header>
+<main id="app" tabindex="-1"><div class="esq" role="status" aria-busy="true" aria-label="Cargando"><div class="esq-b"></div><div class="esq-b"></div><div class="esq-b"></div></div></main>
+<nav id="tabs" aria-label="Accesos rápidos"></nav>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
+<script src="app.js"></script>
+<script src="ui.js"></script>
+<script src="secciones.js"></script>
+<script src="seguimiento.js"></script>
+<script src="embajadores.js"></script>
+<script src="importar.js"></script>
+<script src="rendimiento.js"></script>
+<script src="cotizacion-pdf.js"></script>
+<script src="duplicados.js"></script>
+<script src="cobros.js"></script>
+<script src="finanzas.js"></script>
+<script src="mercadolibre.js"></script>
+<script src="rapidas.js"></script>
+<script src="embudo.js"></script>
+<script src="interfaz.js"></script>
+</body>
+</html>
