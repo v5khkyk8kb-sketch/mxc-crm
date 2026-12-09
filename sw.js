@@ -1,7 +1,7 @@
 /* Service worker mínimo: hace instalable la app y guarda la "carcasa" (HTML, JS, CSS, logo) para abrir rápido.
    NUNCA guarda datos: todo lo que no sea de esta misma página (Supabase, Google, CDN) va directo a la red.
    Estrategia: primero la red (así siempre ves la última versión); si no hay conexión, usa lo guardado. */
-const VERSION = 'mxc-crm-v1';   // subir en cada publicación (mxc-crm-v2, v3…)
+const VERSION = 'mxc-crm-v2';   // subir en cada publicación (mxc-crm-v2, v3…)
 const CARCASA = ['./', 'index.html', 'app.js', 'ui.js', 'secciones.js', 'seguimiento.js', 'embajadores.js','importar.js','rendimiento.js','cotizacion-pdf.js','duplicados.js','cobros.js','finanzas.js','mercadolibre.js','rapidas.js','embudo.js','interfaz.js','interfaz.css','config.js','styles.css','futuro.css', 'logo.png', 'manifest.webmanifest', 'icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(CARCASA)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

@@ -198,10 +198,13 @@ function canalPara(e, pref) {
 }
 /* Sin envío directo posible: NO se abre ninguna app ni pestaña (decisión 7/12: todo dentro del CRM).
    Se explica por qué, se copia el texto y se puede registrar si lo mandaste por tu cuenta. */
+// MXC (camino A): el sistema de Recover es el único que lee y responde en Mercado Libre. Mientras sea así, el CRM de MXC no
+// manda directo por ML: copia el texto. Pasar a true cuando el reenvío de Recover permita responder desde acá.
+const ML_DIRECTO = false;
 function motivoNoDirecto(e, canal) {
   if (canal === 'whatsapp') return e.sin_whatsapp ? 'Este número no tiene WhatsApp.' : 'No tiene teléfono cargado: agregalo en la ficha y se manda directo desde acá.';
   if (canal === 'mail') return !e.email ? 'No tiene mail cargado: agregalo en la ficha y se manda directo desde acá.' : e.mail_invalido ? 'Su mail rebotó (marcado como inválido).' : 'El envío de mails no está disponible ahora (sin conexión a la base).';
-  if (canal === 'mercadolibre') return 'Mercado Libre solo deja responder una pregunta o un mensaje de compra, y este cliente no tiene ninguno para responder.';
+  if (canal === 'mercadolibre') return !ML_DIRECTO ? 'La cuenta de Mercado Libre es la misma que la de Recover y por ahora se responde desde el sistema de Recover o desde la app de Mercado Libre.' : 'Mercado Libre solo deja responder una pregunta o un mensaje de compra, y este cliente no tiene ninguno para responder.';
   const red = canal === 'instagram' ? 'Instagram' : 'Facebook';
   return red + ' no deja que una empresa le escriba primero a alguien desde un sistema: solo se puede contestar a quien te escribió (hasta 24 h después). Cuando te escriba, se responde directo desde acá.';
 }
@@ -528,7 +531,7 @@ function bloqueEnvio(e, ta, canalPref, key, ia, extras = []) {
   ta.dataset.clave = e.id + '|' + String(key || 'hilo').split(':')[0];   // estable aunque llegue un mensaje nuevo (la clave del aviso cambia con la fecha)   // para conservar lo escrito si se actualiza la pantalla
   const canal = h('select', { 'aria-label': 'Canal de envío' }, ['whatsapp', 'instagram', 'facebook', 'mercadolibre', 'mail'].map(k => h('option', { value: k, selected: k === canalPara(e, canalPref) }, CANALES[k][0])));
   const conf = h('div', { 'aria-live': 'polite' });
-  const directoML = () => canal.value === 'mercadolibre' && !!db && !!CFG.mlUrl && !!mlObjetivo(e);
+  const directoML = () => ML_DIRECTO && canal.value === 'mercadolibre' && !!db && !!CFG.mlUrl && !!mlObjetivo(e);   // MXC: por ahora no (camino A), ver ML_DIRECTO
   const directoWA = () => canal.value === 'whatsapp' && !!db && !!CFG.waUrl && hayWA(e);
   const directoMeta = () => (canal.value === 'facebook' || canal.value === 'instagram') && !!db && !!CFG.metaUrl && hayMeta(e, canal.value);
   const directoMail = () => canal.value === 'mail' && hayMail(e);
@@ -679,7 +682,7 @@ function vHilo(app, id) {
   const iaH = blq ? { boton: null, info: h('div') } : botonIA(e, ta);
   if (blq) der.append(h('div', { class: 'card' }, ta));
   else der.append(h('div', { class: 'card' }, bloqueEnvio(e, ta, hl && hl.ult.canal, av && av.key, iaH, [plant]),
-    h('small', {}, 'WhatsApp, Instagram, Facebook y Mercado Libre se mandan directo desde acá, con 5 segundos para deshacer (Cmd+Enter o Ctrl+Enter en la compu). El mail también sale directo. Si un canal no deja mandar desde acá, te explica por qué, copia el texto y podés registrar que lo mandaste.')));
+    h('small', {}, (ML_DIRECTO ? 'WhatsApp, Instagram, Facebook y Mercado Libre se mandan' : 'WhatsApp, Instagram y Facebook se mandan') + ' directo desde acá, con 5 segundos para deshacer (Cmd+Enter o Ctrl+Enter en la compu). El mail también sale directo.' + (ML_DIRECTO ? '' : ' Mercado Libre por ahora se responde desde el sistema de Recover: te copia el texto.') + ' Si un canal no deja mandar desde acá, te explica por qué, copia el texto y podés registrar que lo mandaste.')));
 }
 
 /* mails */

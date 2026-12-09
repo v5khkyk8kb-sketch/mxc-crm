@@ -4,7 +4,7 @@
 //   no intenta mandar directo y ofrece copiar el texto.
 window.MXC_CFG = {
   url: 'https://wmaxtlgqpvwgoyhpbzsn.supabase.co',
-  mlUrl: '',   // web app del Apps Script de MXC (responder en Mercado Libre y mandar mails) · fase 3
+  mlUrl: 'https://script.google.com/macros/s/AKfycbwhdEfv3M3oUWA2z2GZ31lS4smjqkNOXHi5WPiz92BTWEorPxLr2DsUDA4mvKK83Aw/exec',   // web app "MXC CRM" (WebAppMXC) de ventas.mxcperfumeria: SOLO manda mails (Mercado Libre: camino A, no responde) · no es una clave: sin sesión del CRM no hace nada
   waUrl: '',   // https://wmaxtlgqpvwgoyhpbzsn.supabase.co/functions/v1/whatsapp-enviar · fase 3
   adsUrl: '',  // https://wmaxtlgqpvwgoyhpbzsn.supabase.co/functions/v1/meta-ads-metricas · fase 5
   igUrl: '',   // https://wmaxtlgqpvwgoyhpbzsn.supabase.co/functions/v1/instagram-metricas · fase 5
