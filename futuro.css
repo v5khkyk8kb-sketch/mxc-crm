@@ -353,3 +353,24 @@ table.stock input.cero{border-color:var(--bad);color:var(--bad)}
 .acciones-cot>*:last-child:nth-child(odd){grid-column:1/-1}.acciones-cot button{font-size:15px;line-height:1.25}
 .row>h2.sp,.row>h2{min-width:max-content}
 button.mini{min-height:44px;padding:6px 12px;font-size:14px}
+
+/* Embudo de ventas (9/12): presupuesto en verde arriba y el embudo con forma de embudo */
+.emb-presu{border-left:4px solid var(--ok);background:var(--ok-soft);margin:6px 0 16px;display:flex;flex-direction:column;gap:4px}
+.emb-presu-tit{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.emb-presu-tit b{color:var(--ok);font-size:16px}
+.emb-presu-num{font-family:var(--mono);font-weight:800;font-size:30px;line-height:1.15;color:var(--ok);overflow-wrap:anywhere}
+.emb-funnel{display:flex;flex-direction:column;align-items:center;margin:4px 0 12px}
+.emb-capa{width:100%;display:flex;flex-direction:column;align-items:center}
+.emb-capa>summary{list-style:none;cursor:pointer;box-sizing:border-box;min-height:64px;padding:10px 30px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;text-align:center;color:#fff;clip-path:polygon(0 0,100% 0,calc(100% - 22px) 100%,22px 100%);transition:filter .2s}
+.emb-capa>summary::-webkit-details-marker{display:none}
+.emb-capa.n0>summary{background:#1d6fe0}.emb-capa.n1>summary{background:#1a62c7}.emb-capa.n2>summary{background:#1755ae}.emb-capa.n3>summary{background:#144896}
+.emb-capa.fin>summary{background:#15803d}
+.emb-capa>summary b{font-size:15px;line-height:1.2}
+.emb-capa>summary em{font-style:normal;font-family:var(--mono);font-weight:800;font-size:19px;line-height:1.2}
+.emb-capa>summary small{font-size:11.5px;opacity:.92;line-height:1.25;max-width:100%}
+@media(hover:hover){.emb-capa>summary:hover{filter:brightness(1.1)}}
+.emb-capa[open]>summary{filter:brightness(1.12)}
+.emb-capa>summary:focus-visible{outline:3px solid var(--ok);outline-offset:3px}
+.emb-capa>.emb-cuerpo{width:100%;box-sizing:border-box;padding:8px 0 4px}
+.emb-paso{font-size:12px;color:var(--text-2);text-align:center;margin:4px 0;padding:0 8px}
+@media(max-width:480px){.emb-capa>summary{padding:8px 24px;min-height:56px}.emb-capa>summary small{display:none}}

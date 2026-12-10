@@ -109,6 +109,17 @@ function etapasEmbudo(app) {
     });
   }
 }
+/* una capa del embudo general: trapecio centrado, más angosto en cada paso; al tocarla se abre el detalle debajo */
+const EMB_ANCHOS = [100, 86, 72, 58, 46];
+function capaEmbudo(clave, i, nv, numero, hijos) {
+  const d = h('details', { class: 'emb-capa n' + i + (nv.k === 'vta' ? ' fin' : ''), open: !!EMB_ABIERTO[clave] },
+    h('summary', { style: 'width:' + (EMB_ANCHOS[i] || 46) + '%' }, h('b', {}, nv.t), h('em', {}, numero), h('small', {}, nv.s)));
+  const cuerpo = h('div', { class: 'emb-cuerpo' }); d.append(cuerpo);
+  const llenar = () => { if (cuerpo.firstChild) return; cuerpo.append(...[].concat(hijos()).filter(Boolean)); };
+  if (d.open) llenar();
+  d.addEventListener('toggle', () => { EMB_ABIERTO[clave] = d.open; if (d.open) llenar(); });
+  return d;
+}
 /* desplegable: el contenido se arma recién al abrirlo (la etapa Prospecto puede tener miles) */
 function desplegable(clave, titulo, numero, hijos) {
   const d = h('details', { class: 'emb-det', open: !!EMB_ABIERTO[clave] }, h('summary', {}, titulo, numero != null ? h('em', { class: 'emb-n' }, numero) : null));
@@ -123,7 +134,7 @@ function desplegable(clave, titulo, numero, hijos) {
 /* ---------- Embudo general (8/12): de la gente que te vio a la que te compró, juntando todas las fuentes ----------
    Impresiones (Meta Ads, Instagram) → Interacciones (clics, likes, preguntas de ML) → Contactos nuevos (primer mensaje
    de cada persona, por canal) → Cotizaciones → Ventas. Lo que una fuente no da, se muestra como "sin dato": no se inventa. */
-let EMB_DIAS = 30;
+let EMB_DIAS = 'mes';   // 'mes' (este mes calendario) o 7/30/90 días
 const EMB_CACHE = {};   // respuestas de Meta e Instagram por período (5 min), para no pedirlas en cada toque
 async function embTraer(url, cuerpo) {
   const k = url + JSON.stringify(cuerpo), c = EMB_CACHE[k];
@@ -135,14 +146,15 @@ async function embTraer(url, cuerpo) {
 }
 function vEmbudo(app) {
   const zona = h('div');
-  const chipsP = h('div', { class: 'row emb-periodo', role: 'group', 'aria-label': 'Período' }, [7, 30, 90].map(d => h('button', { class: d === EMB_DIAS ? '' : 'sec', type: 'button', 'aria-pressed': d === EMB_DIAS ? 'true' : 'false', onclick: () => { EMB_DIAS = d; ruta(); } }, d + ' días')));
+  const chipsP = h('div', { class: 'row emb-periodo', role: 'group', 'aria-label': 'Período' }, [['mes', 'Este mes'], [7, '7 días'], [30, '30 días'], [90, '90 días']].map(([d, t]) => h('button', { class: d === EMB_DIAS ? '' : 'sec', type: 'button', 'aria-pressed': d === EMB_DIAS ? 'true' : 'false', onclick: () => { EMB_DIAS = d; ruta(); } }, t)));
   app.append(h('h2', {}, 'Embudo de ventas'), h('small', {}, 'De la gente que te vio a la que te compró, juntando Meta, Instagram, Mercado Libre, WhatsApp y mail.'), chipsP, zona);
   embudoGeneral(zona);
   app.append(h('div', { class: 'emb-sep' }));
   etapasEmbudo(app);
 }
 function embudoGeneral(zona) {
-  const desde = sumar(hoy(), -EMB_DIAS + 1), enPer = f => String(f || '').slice(0, 10) >= desde;
+  const desde = EMB_DIAS === 'mes' ? hoy().slice(0, 8) + '01' : sumar(hoy(), -EMB_DIAS + 1), enPer = f => String(f || '').slice(0, 10) >= desde;
+  const perTxt = EMB_DIAS === 'mes' ? 'este mes' : 'últimos ' + EMB_DIAS + ' días';
   const N = x => x == null ? 'sin dato' : Number(x).toLocaleString('es-UY', { maximumFractionDigits: 0 });
   const nomC = c => (typeof NOM_CANAL !== 'undefined' && NOM_CANAL[c]) || String(c).replace(/_/g, ' ');
   // contactos nuevos: primer mensaje entrante de cada contacto, si cayó en el período
@@ -191,16 +203,27 @@ function embudoGeneral(zona) {
         D.meta && M.gasto ? ['Gasto en Meta Ads', plataMeta(M.gasto)] : null,
         D.meta && M.gasto && (M.conversaciones + M.leads) ? ['Costo por contacto de anuncios (según Meta)', plataMeta(M.gasto / (M.conversaciones + M.leads))] : null,
         D.meta && M.gasto && vtsAnuncio.length ? ['Costo de anuncios por cada venta que vino de un anuncio', plataMeta(M.gasto / vtsAnuncio.length)] : null].filter(Boolean) }];
-    const tope = Math.max(1, ...niveles.map(n => n.n || 0));
-    zona.replaceChildren(...niveles.map((nv, i) => {
+    // arriba de todo: el presupuesto de anuncios, en verde (pedido de Joaquín, 9/12). Lo invertido en Meta (en la moneda de la
+    // cuenta, USD) y lo vendido a quien vino por un anuncio (en pesos) van por separado: no se convierte moneda.
+    const P = D.meta && D.meta.presupuesto;
+    const presu = h('section', { class: 'card emb-presu', 'aria-label': 'Presupuesto en anuncios' },
+      h('div', { class: 'emb-presu-tit' }, h('b', {}, 'Presupuesto en anuncios'), h('small', {}, perTxt)),
+      ...(D.meta ? [
+        h('div', { class: 'emb-presu-num' }, plataMeta(M.gasto || 0)), h('small', {}, 'invertido en Meta Ads'),
+        P && P.campanas_activas ? h('small', {}, 'Presupuesto de las campañas activas: ' + plataMeta(P.diario_activo) + ' por día · ' + P.campanas_activas + (P.campanas_activas === 1 ? ' campaña' : ' campañas') + (P.sin_diario ? ' (' + P.sin_diario + ' con presupuesto por conjunto de anuncios)' : ''))
+          : h('small', {}, 'No hay campañas activas ahora.'),
+        vtsAnuncio.length ? h('small', {}, 'Vendido a gente que vino por un anuncio: ' + pesos(vtsAnuncio.reduce((a, v) => a + (+v.total || 0), 0)) + ' (' + vtsAnuncio.length + (vtsAnuncio.length === 1 ? ' venta' : ' ventas') + ')') : null]
+        : [h('small', {}, D.metaErr ? 'Sin dato: ' + D.metaErr : CFG.adsUrl && db ? 'Cargando lo invertido…' : 'Meta Ads todavía no está conectado.')]));
+    // el embudo con forma de embudo: cada capa más angosta que la anterior; el número y el % de paso dicen la proporción real
+    const capas = [];
+    niveles.forEach((nv, i) => {
       // contra qué paso se compara: las ventas de ML no pasan por cotización, así que ventas y cotizaciones se miden contra "Te escribieron"
       const ref = nv.k === 'cot' || nv.k === 'vta' ? niveles[2] : niveles[i - 1], conv = ref && ref.n && nv.n != null ? Math.round(nv.n / ref.n * 1000) / 10 : null;
-      const ancho = nv.n ? Math.max(6, Math.round(Math.sqrt(nv.n / tope) * 100)) : 6;   // raíz: si no, las ventas quedan invisibles al lado de miles de impresiones
-      const tit = h('span', { class: 'emb-et' }, h('span', { class: 'emb-et-tit' }, h('b', {}, nv.t), h('small', {}, nv.s)),
-        h('span', { class: 'emb-barra emb-gen', 'aria-hidden': 'true' }, h('i', { style: 'width:' + ancho + '%' })),
-        conv != null ? h('small', {}, conv.toLocaleString('es-UY') + '% ' + (ref === niveles[2] ? 'de los que te escribieron' : 'del paso anterior')) : null);
-      return desplegable('g:' + nv.k, tit, nv.n == null ? '—' : N(nv.n), () => [h('div', { class: 'card emb-tabla' }, nv.filas.map(([a, b]) => h('div', { class: 'row' }, h('span', { class: 'sp' }, a), h('b', {}, b))))]);
-    }), h('small', {}, 'Últimos ' + EMB_DIAS + ' días. "Te escribieron" cuenta a cada persona una sola vez, por el canal de su primer mensaje. Las visitas de Mercado Libre todavía no se traen.'));
+      if (i) capas.push(h('div', { class: 'emb-paso' }, conv != null ? '↓ ' + conv.toLocaleString('es-UY') + '% ' + (ref === niveles[2] ? 'de los que te escribieron' : 'del paso anterior') : '↓'));
+      capas.push(capaEmbudo('g:' + nv.k, i, nv, nv.n == null ? '—' : N(nv.n), () => [h('div', { class: 'card emb-tabla' }, nv.filas.map(([a, b]) => h('div', { class: 'row' }, h('span', { class: 'sp' }, a), h('b', {}, b))))]));
+    });
+    zona.replaceChildren(presu, h('div', { class: 'emb-funnel' }, ...capas),
+      h('small', {}, (EMB_DIAS === 'mes' ? 'Este mes' : 'Últimos ' + EMB_DIAS + ' días') + '. Tocá cada parte del embudo para ver el detalle. "Te escribieron" cuenta a cada persona una sola vez, por el canal de su primer mensaje. Las visitas de Mercado Libre todavía no se traen.'));
   };
   pinta();
   if (!db) return;

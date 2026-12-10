@@ -793,10 +793,10 @@ function conectar(nombre, pasos, fase) {
 }
 
 /* meta ads: no hay datos reales todavía, no se inventan */
-let adsDias = 30;
+let adsDias = 'mes';   // 'mes', 'mes_pasado' o 7/14/30/90 días
 function vMeta(app) {
   const zona = h('div', { 'aria-live': 'polite' }, esqueleto(4));
-  const sel = h('select', { 'aria-label': 'Período', onchange: ev => { adsDias = +ev.target.value; zona.replaceChildren(esqueleto(4)); cargarAds(zona); } }, [7, 14, 30, 90].map(d => h('option', { value: d, selected: d === adsDias }, 'Últimos ' + d + ' días')));
+  const sel = h('select', { 'aria-label': 'Período', onchange: ev => { adsDias = /^\d+$/.test(ev.target.value) ? +ev.target.value : ev.target.value; zona.replaceChildren(esqueleto(4)); cargarAds(zona); } }, [['mes', 'Este mes'], ['mes_pasado', 'Mes pasado'], [7, 'Últimos 7 días'], [14, 'Últimos 14 días'], [30, 'Últimos 30 días'], [90, 'Últimos 90 días']].map(([d, t]) => h('option', { value: d, selected: d === adsDias }, t)));
   const porAd = EMP.filter(e => e.campos && e.campos.anuncio), ganadasAd = porAd.filter(e => e.etapa === 'Ganado').length;
   const grupos = {}; porAd.forEach(e => { const a = e.campos.anuncio, k = a.titulo || ('Anuncio ' + a.ad_id); (grupos[k] = grupos[k] || []).push(e); });
   const tarjetaAd = h('div', { class: 'card' }, h('b', {}, 'Clientes que llegaron por anuncios (según el CRM)'),
@@ -822,15 +822,16 @@ async function cargarAds(zona) {
     const ETQ = { ACTIVE: ['Activa', 'cli'], PAUSED: ['Pausada', 'gab'], CAMPAIGN_PAUSED: ['Pausada', 'gab'], ARCHIVED: ['Archivada', 'gab'], WITH_ISSUES: ['Con problemas', 'nc'], IN_PROCESS: ['En revisión', 'gab'] };
     const fila = c => { const [et, tono] = ETQ[c.estado] || [c.estado || '', 'gab'];
       return h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', { class: 'sp' }, c.nombre || '(sin nombre)'), et ? h('span', { class: 'chip ' + tono }, et) : null),
-        h('small', {}, 'Gasto ' + plata(c.gasto) + ' · alcance ' + n(c.alcance) + ' · clics ' + n(c.clics) + ' · CTR ' + c.ctr.toFixed(2).replace('.', ',') + '%'),
+        h('small', {}, 'Gasto ' + plata(c.gasto) + (c.presupuesto_diario ? ' · presupuesto ' + plata(c.presupuesto_diario) + ' por día' : '') + ' · alcance ' + n(c.alcance) + ' · clics ' + n(c.clics) + ' · CTR ' + c.ctr.toFixed(2).replace('.', ',') + '%'),
         h('small', {}, (c.conversaciones ? n(c.conversaciones) + ' conversaciones' : '') + (c.conversaciones && c.leads ? ' · ' : '') + (c.leads ? n(c.leads) + ' leads' : '') + (c.costo_resultado != null ? ' · ' + plata(c.costo_resultado) + ' por resultado' : (!c.conversaciones && !c.leads ? 'Sin resultados registrados' : '')))); };
     zona.replaceChildren(...[
       h('small', {}, j.cuenta.nombre + ' · ' + mon + (j.otras_cuentas ? ' · hay ' + j.otras_cuentas + ' cuenta(s) más que no se muestran' : '')),
-      h('div', { class: 'kpis' }, kpi(plata(t.gasto), 'gasto'), kpi(n(t.alcance), 'alcance'), kpi(n(res), 'resultados (conversaciones + leads)'), kpi(plata(t.costo_resultado), 'costo por resultado')),
+      h('div', { class: 'kpis' }, kpi(plata(t.gasto), adsDias === 'mes' ? 'gasto este mes' : adsDias === 'mes_pasado' ? 'gasto del mes pasado' : 'gasto'), kpi(n(t.alcance), 'alcance'), kpi(n(res), 'resultados (conversaciones + leads)'), kpi(plata(t.costo_resultado), 'costo por resultado'),
+        j.presupuesto && j.presupuesto.campanas_activas ? kpi(plata(j.presupuesto.diario_activo), 'presupuesto por día (' + j.presupuesto.campanas_activas + (j.presupuesto.campanas_activas === 1 ? ' campaña activa' : ' campañas activas') + ')') : null),
       j.por_dia.length ? h('h3', {}, 'Gasto por día') : null,
       j.por_dia.length ? h('div', { class: 'card' }, j.por_dia.slice(-30).map(d => h('div', { class: 'barra pl' }, h('small', {}, fmtF(d.fecha).slice(0, 5)), h('div', { class: 'tira' }, h('i', { style: 'width:' + Math.round(d.gasto / maxDia * 100) + '%' })), h('small', {}, plata(d.gasto))))) : null,
       h('h3', {}, 'Campañas'),
-      ...(j.campanas.length ? j.campanas.map(fila) : [vacio('No hubo gasto en este período. Probá con más días arriba.', 'megaphone')]),
+      ...(j.campanas.length ? j.campanas.map(fila) : [vacio('No hubo gasto en este período. Probá con otro período arriba.', 'megaphone')]),
       h('small', {}, 'Actualizado ' + new Date(j.actualizado).toLocaleTimeString('es-UY', { hour: '2-digit', minute: '2-digit' }) + ' · se guarda 5 min. Los resultados salen de lo que Meta registra: conversaciones de mensajes iniciadas y leads.')].filter(Boolean));
   } catch (err) { falla(err.message || String(err)); }
 }
