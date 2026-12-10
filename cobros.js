@@ -257,13 +257,13 @@ async function cargarStock(forzar) {
   STOCK = Object.fromEntries((data || []).map(p => [p.codigo, p]));
   return STOCK;
 }
-/* Planilla de stock del local ("JOAQUIN CROSSA", conexión 31): la lee el Apps Script cada 30 min. Solo lectura. */
+/* Planilla de stock de perfumes ("STOCK MXC PERFUMERIA", conexión 31): la lee el Apps Script "MXC CRM - Stock" cada 30 min. Solo lectura. */
 let PLANILLA = null;
 const normStock = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
 async function cargarPlanilla() {
   if (!db) return (PLANILLA = { filas: [], info: null });
   const [f, c] = await Promise.all([db.from('stock_planilla').select('fila,seccion,producto,cantidad,cantidad_txt,posiciones').order('fila'), db.from('config').select('valor').eq('clave', 'stock_planilla').maybeSingle()]);
-  const filas = f.error ? [] : (f.data || []), perf = filas.filter(x => /perfum/i.test(x.seccion || ''));   // la planilla es compartida: a MXC solo le sirve el bloque PERFUMES
+  const filas = f.error ? [] : (f.data || []), perf = filas.filter(x => /perfum/i.test(x.seccion || ''));   // secciones "PERFUMES · DAMA/CABALLERO" (si viniera otra planilla, solo perfumes)
   PLANILLA = { filas: perf.length ? perf : filas, info: c.data ? c.data.valor : null, falta: !!f.error };
   return PLANILLA;
 }
@@ -321,14 +321,14 @@ function lineaPlanilla(p) {
 }
 const haceTiempo = iso => { const m = Math.round((Date.now() - Date.parse(iso)) / 6e4); return m < 1 ? 'recién' : m < 60 ? 'hace ' + m + ' min' : m < 1440 ? 'hace ' + Math.round(m / 60) + ' h' : 'hace ' + Math.round(m / 1440) + ' d'; };
 
-/* Más → Stock del local: el bloque PERFUMES de la planilla "JOAQUIN CROSSA", con buscador. */
+/* Más → Stock del local: los perfumes de la planilla "STOCK MXC PERFUMERIA", con buscador. */
 function seccionStockLocal(app) {
   if (!db) return;
   const zona = h('div', {}, esqueleto(2));
   app.append(h('h2', {}, 'Stock del local'), zona);
   cargarPlanilla().then(P => {
     if (!document.body.contains(zona)) return;
-    if (P.falta || !P.filas.length) return zona.replaceChildren(h('div', { class: 'banner info' }, ico('bell', 18), h('div', {}, 'Todavía no llegó la planilla del local ("JOAQUIN CROSSA"). Cuando se conecte, acá aparece todo lo que hay, con cantidades y posiciones, y se actualiza solo cada 30 minutos.')));
+    if (P.falta || !P.filas.length) return zona.replaceChildren(h('div', { class: 'banner info' }, ico('bell', 18), h('div', {}, 'Todavía no llegó la planilla de stock ("STOCK MXC PERFUMERIA"). Cuando se conecte, acá aparece todo lo que hay, con cantidades y posiciones, y se actualiza solo cada 30 minutos.')));
     const info = P.info || {}, q = h('input', { type: 'search', placeholder: 'Buscar producto o posición', 'aria-label': 'Buscar en el stock del local' });
     const lista = h('div');
     const fila = f => h('div', { class: 'row stock-local-fila' + (f.cantidad === 0 ? ' sin' : '') }, h('span', { class: 'sp' }, f.producto, f.posiciones ? h('small', {}, 'Posición ' + f.posiciones) : null), h('b', {}, f.cantidad_txt || '—'));
@@ -339,7 +339,7 @@ function seccionStockLocal(app) {
       lista.replaceChildren(...[...grupos()].map(([sec, fs]) => desplegable('stock:' + sec, h('span', { class: 'emb-fase-tit' }, h('b', {}, sec), h('small', {}, fs.filter(f => f.cantidad === 0).length ? fs.filter(f => f.cantidad === 0).length + ' sin stock' : 'todo con stock')), fs.length, () => [h('div', { class: 'card' }, fs.map(fila))])));
     };
     q.addEventListener('input', () => { clearTimeout(pintar.t); pintar.t = setTimeout(pintar, 120); });
-    zona.replaceChildren(h('small', { class: 'directo' }, 'Planilla "' + (info.hoja || 'JOAQUIN CROSSA') + '" · ' + P.filas.length + ' productos · se actualiza sola cada 30 min' + (info.sincronizado ? ' · última lectura ' + haceTiempo(info.sincronizado) : '') + '. Solo se lee: la planilla no se toca desde el CRM.'), q, lista);
+    zona.replaceChildren(h('small', { class: 'directo' }, 'Planilla "' + (info.hoja || 'STOCK MXC PERFUMERIA') + '" · ' + P.filas.length + ' productos · se actualiza sola cada 30 min' + (info.sincronizado ? ' · última lectura ' + haceTiempo(info.sincronizado) : '') + '. Solo se lee: la planilla no se toca desde el CRM.'), q, lista);
     pintar();
   }).catch(err => zona.replaceChildren(h('div', { class: 'banner bad' }, err.message)));
 }
