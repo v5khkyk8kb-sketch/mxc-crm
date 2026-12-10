@@ -173,6 +173,10 @@ function embudoGeneral(zona) {
 
   const pinta = () => {
     const M = D.meta && D.meta.totales, imprMeta = D.meta ? D.meta.campanas.reduce((a, c) => a + (c.impresiones || 0), 0) : null;
+    // ventas marcadas en los chats (etiqueta Pedido/Pagado/Enviado): Meta las registra solo si la persona vino por un anuncio. Son las
+    // mismas ventas que el CRM cuenta como "de anuncio", medidas por otro lado: se toma la cifra mayor de las dos para no contar dos
+    // veces una venta cargada en el CRM y también marcada en el chat (pedido de Joaquín, 9/12: "los que dicen paid" son ventas).
+    const vtsMeta = D.meta && M ? (M.compras || 0) : 0, extraMeta = Math.max(0, vtsMeta - vtsAnuncio.length), deAnuncioTot = Math.max(vtsAnuncio.length, vtsMeta);
     const igPosts = D.ig ? (D.ig.posts || []).filter(p => enPer(p.fecha)) : [];
     const igAlc = D.ig && D.ig.insights ? igPosts.reduce((a, p) => a + (p.alcance || 0), 0) : null;
     const igInter = D.ig ? igPosts.reduce((a, p) => a + (p.likes || 0) + (p.comentarios || 0), 0) : null;
@@ -196,13 +200,15 @@ function embudoGeneral(zona) {
       { k: 'cot', t: 'Pidieron precio', s: 'Cotizaciones armadas', n: cots.length, filas: [
         ...porCanal(cots.map(c => canalEmp(c.empresa_id))).map(([c, n]) => [nomC(c), N(n)]),
         ['Monto cotizado', pesos(cots.reduce((a, c) => a + (+c.total || 0), 0))]] },
-      { k: 'vta', t: 'Compraron', s: 'Ventas (sin canceladas)', n: vts.length, filas: [
+      { k: 'vta', t: 'Compraron', s: 'Ventas del CRM y chats marcados Pagado', n: vts.length + extraMeta, filas: [
         ...porCanal(vts.map(v => typeof canalDeVenta === 'function' ? canalDeVenta(v) : 'sin dato')).map(([c, n]) => [nomC(c), N(n)]),
-        ['Vendido', pesos(vts.reduce((a, v) => a + (+v.total || 0), 0))],
+        ['Marcadas en los chats como Pedido, Pagado o Enviado (según Meta, solo de anuncios)', D.meta ? N(vtsMeta) : cargando('meta') || 'sin dato'],
+        extraMeta ? ['…sumadas acá porque no están cargadas en el CRM', N(extraMeta)] : null,
+        ['Vendido (cargado en el CRM)', pesos(vts.reduce((a, v) => a + (+v.total || 0), 0))],
         ['…de gente que vino por un anuncio', N(vtsAnuncio.length) + (vtsAnuncio.length ? ' · ' + pesos(vtsAnuncio.reduce((a, v) => a + (+v.total || 0), 0)) : '')],
         D.meta && M.gasto ? ['Gasto en Meta Ads', plataMeta(M.gasto)] : null,
         D.meta && M.gasto && (M.conversaciones + M.leads) ? ['Costo por contacto de anuncios (según Meta)', plataMeta(M.gasto / (M.conversaciones + M.leads))] : null,
-        D.meta && M.gasto && vtsAnuncio.length ? ['Costo de anuncios por cada venta que vino de un anuncio', plataMeta(M.gasto / vtsAnuncio.length)] : null].filter(Boolean) }];
+        D.meta && M.gasto && deAnuncioTot ? ['Costo de anuncios por cada venta que vino de un anuncio', plataMeta(M.gasto / deAnuncioTot)] : null].filter(Boolean) }];
     // arriba de todo: el presupuesto de anuncios, en verde (pedido de Joaquín, 9/12). Lo invertido en Meta (en la moneda de la
     // cuenta, USD) y lo vendido a quien vino por un anuncio (en pesos) van por separado: no se convierte moneda.
     const P = D.meta && D.meta.presupuesto;
@@ -212,6 +218,7 @@ function embudoGeneral(zona) {
         h('div', { class: 'emb-presu-num' }, plataMeta(M.gasto || 0)), h('small', {}, 'invertido en Meta Ads'),
         P && P.campanas_activas ? h('small', {}, 'Presupuesto de las campañas activas: ' + plataMeta(P.diario_activo) + ' por día · ' + P.campanas_activas + (P.campanas_activas === 1 ? ' campaña' : ' campañas') + (P.sin_diario ? ' (' + P.sin_diario + ' con presupuesto por conjunto de anuncios)' : ''))
           : h('small', {}, 'No hay campañas activas ahora.'),
+        h('small', {}, 'Ventas marcadas en los chats (Pagado): ' + vtsMeta + (vtsMeta && M.gasto ? ' · ' + plataMeta(M.gasto / vtsMeta) + ' de anuncios por venta' : '')),
         vtsAnuncio.length ? h('small', {}, 'Vendido a gente que vino por un anuncio: ' + pesos(vtsAnuncio.reduce((a, v) => a + (+v.total || 0), 0)) + ' (' + vtsAnuncio.length + (vtsAnuncio.length === 1 ? ' venta' : ' ventas') + ')') : null]
         : [h('small', {}, D.metaErr ? 'Sin dato: ' + D.metaErr : CFG.adsUrl && db ? 'Cargando lo invertido…' : 'Meta Ads todavía no está conectado.')]));
     // el embudo con forma de embudo: cada capa más angosta que la anterior; el número y el % de paso dicen la proporción real

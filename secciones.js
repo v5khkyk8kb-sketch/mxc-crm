@@ -823,16 +823,17 @@ async function cargarAds(zona) {
     const fila = c => { const [et, tono] = ETQ[c.estado] || [c.estado || '', 'gab'];
       return h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', { class: 'sp' }, c.nombre || '(sin nombre)'), et ? h('span', { class: 'chip ' + tono }, et) : null),
         h('small', {}, 'Gasto ' + plata(c.gasto) + (c.presupuesto_diario ? ' · presupuesto ' + plata(c.presupuesto_diario) + ' por día' : '') + ' · alcance ' + n(c.alcance) + ' · clics ' + n(c.clics) + ' · CTR ' + c.ctr.toFixed(2).replace('.', ',') + '%'),
-        h('small', {}, (c.conversaciones ? n(c.conversaciones) + ' conversaciones' : '') + (c.conversaciones && c.leads ? ' · ' : '') + (c.leads ? n(c.leads) + ' leads' : '') + (c.costo_resultado != null ? ' · ' + plata(c.costo_resultado) + ' por resultado' : (!c.conversaciones && !c.leads ? 'Sin resultados registrados' : '')))); };
+        h('small', {}, (c.conversaciones ? n(c.conversaciones) + ' conversaciones' : '') + (c.conversaciones && c.leads ? ' · ' : '') + (c.leads ? n(c.leads) + ' leads' : '') + (c.costo_resultado != null ? ' · ' + plata(c.costo_resultado) + ' por resultado' : (!c.conversaciones && !c.leads ? 'Sin resultados registrados' : '')) + (c.compras ? ' · ' + n(c.compras) + (c.compras === 1 ? ' venta marcada' : ' ventas marcadas') : ''))); };
     zona.replaceChildren(...[
       h('small', {}, j.cuenta.nombre + ' · ' + mon + (j.otras_cuentas ? ' · hay ' + j.otras_cuentas + ' cuenta(s) más que no se muestran' : '')),
       h('div', { class: 'kpis' }, kpi(plata(t.gasto), adsDias === 'mes' ? 'gasto este mes' : adsDias === 'mes_pasado' ? 'gasto del mes pasado' : 'gasto'), kpi(n(t.alcance), 'alcance'), kpi(n(res), 'resultados (conversaciones + leads)'), kpi(plata(t.costo_resultado), 'costo por resultado'),
+        kpi(n(t.compras || 0), 'ventas marcadas en los chats'), t.compras ? kpi(plata(t.costo_compra), 'de anuncios por venta') : null,
         j.presupuesto && j.presupuesto.campanas_activas ? kpi(plata(j.presupuesto.diario_activo), 'presupuesto por día (' + j.presupuesto.campanas_activas + (j.presupuesto.campanas_activas === 1 ? ' campaña activa' : ' campañas activas') + ')') : null),
       j.por_dia.length ? h('h3', {}, 'Gasto por día') : null,
       j.por_dia.length ? h('div', { class: 'card' }, j.por_dia.slice(-30).map(d => h('div', { class: 'barra pl' }, h('small', {}, fmtF(d.fecha).slice(0, 5)), h('div', { class: 'tira' }, h('i', { style: 'width:' + Math.round(d.gasto / maxDia * 100) + '%' })), h('small', {}, plata(d.gasto))))) : null,
       h('h3', {}, 'Campañas'),
       ...(j.campanas.length ? j.campanas.map(fila) : [vacio('No hubo gasto en este período. Probá con otro período arriba.', 'megaphone')]),
-      h('small', {}, 'Actualizado ' + new Date(j.actualizado).toLocaleTimeString('es-UY', { hour: '2-digit', minute: '2-digit' }) + ' · se guarda 5 min. Los resultados salen de lo que Meta registra: conversaciones de mensajes iniciadas y leads.')].filter(Boolean));
+      h('small', {}, 'Actualizado ' + new Date(j.actualizado).toLocaleTimeString('es-UY', { hour: '2-digit', minute: '2-digit' }) + ' · se guarda 5 min. Los resultados salen de lo que Meta registra: conversaciones de mensajes iniciadas y leads. Las ventas marcadas son los chats con la etiqueta Pedido, Pagado o Enviado de gente que vino por un anuncio.')].filter(Boolean));
   } catch (err) { falla(err.message || String(err)); }
 }
 
@@ -841,7 +842,7 @@ const MENU = [
   ['Principal', [['hoy', 'home', 'Hoy'], ['claudio', 'sparkles', 'Claudio · para resolver']]],
   ['Mensajes', [['bandeja', 'inbox', 'Bandeja (WA · IG · FB · TikTok)'], ['mails', 'mail', 'Mails']]],
   ['CRM', [['contactos', 'users', 'Contactos'], ['prospeccion', 'search', 'Prospección'], ['rendimiento', 'chart', 'Rendimiento'], ['embudo', 'funnel', 'Embudo de ventas'], ['pipeline', 'kanban', 'Pipeline'], ['seguimiento', 'star', 'Seguimiento especial'], ['embajadores', 'heart', 'Embajadores de la marca'],['ventas', 'cash', 'Ventas'], ['tareas', 'calendar', 'Agenda y tareas']]],
-  ['Marketing', [['meta', 'megaphone', 'Meta Ads'], ['instagram', 'instagram', 'Instagram']]],
+  ['Marketing', [['retargeting', 'clock', 'Retargeting'], ['meta', 'megaphone', 'Meta Ads'], ['instagram', 'instagram', 'Instagram']]],
   ['Sistema', [['sombra', 'sparkles', 'Respuestas en sombra'], ['mas', 'sliders', 'Más y ajustes']]]];
 const TITULOS = { empresa: 'Ficha', cotizar: 'Cotizar', hilo: 'Conversación', rama: 'Rama', mercadolibre: 'Mercado Libre', duplicados: 'Duplicados' };
 const TABS = [['hoy', 'home', 'Hoy'], ['claudio', 'sparkles', 'Claudio'], ['bandeja', 'inbox', 'Bandeja'], ['contactos', 'users', 'Contactos']];
@@ -1049,6 +1050,58 @@ async function vSombra(app) {
 }
 
 Object.assign(VISTAS, { sombra: vSombra, prospeccion: vProspeccion, claudio: vClaudio, rama: vRama, bandeja: vBandeja, hilo: vHilo, mails: vMails, instagram: vInstagram, meta: vMeta });
+
+/* ---------- Retargeting (9/12, pedido de Joaquín): a los 4 días sin movimiento, un mensaje para retomar ----------
+   Entran los contactos del embudo de clientes que todavía no compraron (Escribió, Consultó precio, Armando el pedido,
+   Falta pago), sin "no contactar", con el último contacto hace 4 a 30 días y sin retargeting previo (una sola vez).
+   Texto: /seguimiento (aprobado, TEXTOS_MXC.md 4.1). Instagram no deja mandar mensajes automáticos pasadas 24 h del último
+   mensaje del cliente: esos se copian y se mandan desde el celu. El envío automático va por WhatsApp cuando esté conectado
+   (plantilla aprobada por Meta) y solo con el OK de Joaquín. */
+const RT_DIAS = 4, RT_MAX = 30, RT_ETAPAS = ['Escribió', 'Consultó precio', 'Armando el pedido', 'Falta pago'];
+const RT_TEXTO = 'Buenas! Te quedaste con alguna duda del perfume? 😊';
+const rtT = f => +new Date(String(f).replace(' ', 'T')) || 0;
+const rtDia = t => { const d = new Date(t), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
+// la última charla con el cliente: el mensaje más nuevo, suyo o nuestro (sin notas internas). Si lo último lo escribió él, está
+// esperando respuesta: eso va en la Bandeja, no acá. Retargeting es para los que quedaron en "Visto" después de lo nuestro.
+function rtUltimo(e) {
+  let t = 0, dir = null;
+  for (const m of todosMsgs()) if (m.empresa_id === e.id && m.fecha) { const d = dirEf(m); if (d === 'int') continue; const x = rtT(m.fecha); if (x >= t) { t = x; dir = d; } }
+  if (!t && e.ultimo_contacto) t = rtT(e.ultimo_contacto);
+  return { t, dir };
+}
+function rtCandidatos() {
+  return EMP.filter(e => RT_ETAPAS.includes(e.etapa) && !bloqueada(e) && !yaCompro(e) && !(e.campos || {}).retargeting_en)
+    .map(e => { const u = rtUltimo(e); return { e, dir: u.dir, d: u.t ? dias(rtDia(u.t)) : null }; })
+    .filter(x => x.dir !== 'in' && x.d != null && x.d >= RT_DIAS && x.d <= RT_MAX)
+    .sort((a, b) => a.d - b.d);
+}
+function vRetargeting(app) {
+  const l = rtCandidatos(), hechos = EMP.filter(e => (e.campos || {}).retargeting_en);
+  const volvieron = hechos.filter(e => todosMsgs().some(m => m.empresa_id === e.id && dirEf(m) === 'in' && rtT(m.fecha) > rtT(e.campos.retargeting_en))).length;
+  const copiar = async () => { try { await navigator.clipboard.writeText(RT_TEXTO); toast('Mensaje copiado'); } catch (_) { toast('No pude copiar: ' + RT_TEXTO); } };
+  const canales = e => [hayWA(e) && 'WhatsApp', (e.campos || {}).meta_instagram_id && 'Instagram', e.email && 'Mail'].filter(Boolean);
+  const fila = ({ e, d }) => h('div', { class: 'card' },
+    h('div', { class: 'row' }, h('a', { class: 'sp', href: '#/hilo/' + e.id }, h('b', {}, e.nombre)), h('span', { class: 'chip' }, e.etapa)),
+    h('small', {}, 'Último contacto hace ' + d + ' días' + (canales(e).length ? ' · ' + canales(e).join(', ') : '')),
+    h('div', { class: 'row acciones' },
+      h('button', { class: 'sec', type: 'button', onclick: copiar }, 'Copiar mensaje'),
+      h('button', { type: 'button', onclick: () => {
+        const canal = (e.campos || {}).meta_instagram_id ? 'instagram' : hayWA(e) ? 'whatsapp' : e.email ? 'mail' : 'nota';
+        registrarEnvio(e, canal, RT_TEXTO);
+        cambiar(e.id, { campos: { retargeting_en: ahora() } }, ['retargeting']);
+        ruta();
+      } }, ico('check', 16), ' Ya lo mandé')));
+  app.append(h('h2', {}, 'Retargeting'),
+    h('small', {}, 'Clientes que todavía no compraron y no contestan hace ' + RT_DIAS + ' días o más: lo último lo mandaste vos. Un mensaje para retomar, una sola vez por cliente. Los que esperan tu respuesta están en la Bandeja.'),
+    h('div', { class: 'kpis' }, kpi(String(l.length), 'para retomar hoy'), kpi(String(hechos.length), 'ya retomados'), kpi(String(volvieron), 'contestaron después')),
+    h('div', { class: 'card' }, h('b', {}, 'Mensaje'), h('p', {}, RT_TEXTO), h('small', {}, 'Es tu respuesta guardada /seguimiento.')),
+    h('div', { class: 'banner info' }, ico('bell', 18), h('div', {},
+      h('b', {}, 'Envío automático: apagado. '),
+      CFG.waUrl ? 'Se prende cuando Meta apruebe la plantilla de WhatsApp y vos des el OK.' : 'Se prende cuando conectemos WhatsApp. Instagram no deja mandar mensajes automáticos pasadas 24 h del último mensaje del cliente, así que esos los copiás acá y los mandás desde el celu.')),
+    ...(l.length ? l.map(fila) : [vacio('Nadie para retomar hoy', 'check')]));
+}
+Object.assign(VISTAS, { retargeting: vRetargeting });
+
 
 /* número de mensajes esperando respuesta en el título de la pestaña (se ve aunque estés en otra pestaña) */
 function actualizarTitulo() { try { const n = hilos().filter(x => x.ultDir === 'in' && atendible(x.e)).length; document.title = (n ? '(' + n + ') ' : '') + 'MXC CRM'; } catch (e) {} }
