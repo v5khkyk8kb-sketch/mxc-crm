@@ -6,7 +6,7 @@ window.MXC_CFG = {
   url: 'https://wmaxtlgqpvwgoyhpbzsn.supabase.co',
   mlUrl: 'https://script.google.com/macros/s/AKfycbwhdEfv3M3oUWA2z2GZ31lS4smjqkNOXHi5WPiz92BTWEorPxLr2DsUDA4mvKK83Aw/exec',   // web app "MXC CRM" (WebAppMXC) de ventas.mxcperfumeria: SOLO manda mails (Mercado Libre: camino A, no responde) · no es una clave: sin sesión del CRM no hace nada
   waUrl: '',   // https://wmaxtlgqpvwgoyhpbzsn.supabase.co/functions/v1/whatsapp-enviar · fase 3
-  adsUrl: '',  // https://wmaxtlgqpvwgoyhpbzsn.supabase.co/functions/v1/meta-ads-metricas · fase 5
+  adsUrl: 'https://wmaxtlgqpvwgoyhpbzsn.supabase.co/functions/v1/meta-ads-metricas',  // gasto y resultados de Meta Ads (solo lectura, 9/12)
   igUrl: 'https://wmaxtlgqpvwgoyhpbzsn.supabase.co/functions/v1/instagram-metricas',   // métricas de @mxc.perfumes (9/12)
   metaUrl: 'https://wmaxtlgqpvwgoyhpbzsn.supabase.co/functions/v1/meta-enviar', // responder por Instagram desde el CRM (9/12; Messenger no está conectado)
   vapid: '',   // clave pública VAPID (avisos push) · fase 4
