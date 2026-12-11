@@ -271,6 +271,17 @@ const cuando = (f, conHoy) => {
   return [dia, hh].filter(Boolean).join(' ');
 };
 const horaDe = f => (fechaMsgLocal(f).match(/ (\d{2}:\d{2})/) || [])[1] || '';
+// copiar con un toque (teléfono, @usuario): se copia el texto, no se abre ninguna app
+const copiarTexto = (t, msg) => {
+  const ok = () => toast(msg || 'Copiado');
+  const aMano = () => {   // plan B (Safari viejo o sin permiso de portapapeles): copiar desde un campo invisible
+    const ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    document.body.append(ta); ta.select(); ta.setSelectionRange(0, t.length);
+    let bien = false; try { bien = document.execCommand('copy'); } catch (_) {}
+    ta.remove(); bien ? ok() : toast('No pude copiar: ' + t);
+  };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(ok, aMano); else aMano();
+};
 /* Detalles de la Bandeja y la conversación (11/12, pedido de Joaquín: "agregá todo ese tipo de detalles") */
 const DIAS_SEM = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 // separador de la conversación: "Hoy", "Ayer", "Martes 9/12" (esta semana) o "28/11"
@@ -359,6 +370,9 @@ function esfera(lista, nombre) {
   cv.addEventListener('pointerup', ev => { const fue = mov < 6; drag = null; if (!fue) return; const c = cerca(ev); if (!c) return;
     const el = document.getElementById(idAviso(c.v.nd.a)); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('destacado'); setTimeout(() => el.classList.remove('destacado'), 1800); } });
   cv.addEventListener('pointerleave', () => { hover = null; tip.classList.remove('on'); });
+  // celular: si el dedo termina haciendo scroll, el navegador cancela el gesto. Sin esto la esfera quedaba "agarrada" y frenada (11/12)
+  cv.addEventListener('pointercancel', () => { drag = null; hover = null; tip.classList.remove('on'); });
+  cv.addEventListener('contextmenu', ev => ev.preventDefault());   // apretar fijo no abre el menú de "guardar imagen"
   requestAnimationFrame(cuadro);
   return caja;
 }
@@ -683,7 +697,8 @@ function listaHilos(sel) {
 }
 function vBandeja(app) {
   const sinR = hilos().filter(x => x.ultDir === 'in' && atendible(x.e)).length;
-  app.append(h('div', { class: 'row' }, h('h2', { class: 'sp' }, 'Bandeja'), h('small', {}, sinR + ' esperan respuesta')));
+  const ultIn = hilos().find(x => dirEf(x.ult) === 'in');   // cuándo entró el último mensaje: se ve que está al día
+  app.append(h('div', { class: 'row' }, h('h2', { class: 'sp' }, 'Bandeja'), h('small', {}, sinR + ' esperan respuesta' + (ultIn ? ' · último ' + cuando(ultIn.ult.fecha) : ''))));
   app.append(h('small', { class: 'directo intro' }, 'En vivo: los mensajes nuevos de WhatsApp, Instagram y Facebook aparecen solos. TikTok se anota a mano.'));
   app.append(listaHilos());
 }
@@ -719,14 +734,16 @@ const conDias = msgs => {
 function datosHilo(e, hl) {
   const vs = (S.ventas || []).filter(v => v.empresa_id === e.id && v.estado !== 'Cancelado').sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
   const prim = hl ? hl.msgs.filter(m => m.canal !== 'nota').slice(-1)[0] : null;   // msgs va del más nuevo al más viejo
-  const txt = [e.instagram && '@' + String(e.instagram).replace(/^@/, ''), e.telefono, lugar(e),
+  // @usuario y teléfono: un toque los copia (no se abre ninguna app)
+  const copiable = (t, msg) => h('button', { type: 'button', class: 'copiable', title: 'Copiar', 'aria-label': 'Copiar ' + t, onclick: () => copiarTexto(t, msg) }, t);
+  const partes = [e.instagram && copiable('@' + String(e.instagram).replace(/^@/, ''), 'Usuario copiado'), e.telefono && copiable(e.telefono, 'Teléfono copiado'), lugar(e),
     vs.length ? 'compró ' + (vs.length === 1 ? '1 vez' : vs.length + ' veces') + ' (última: ' + pesos(vs[0].total) + ', ' + fmtF(vs[0].fecha).slice(0, 5) + ')' : null,
-    prim ? 'primer mensaje ' + cuando(prim.fecha, true) : null].filter(Boolean).join(' · ');
+    prim ? 'primer mensaje ' + cuando(prim.fecha, true) : null].filter(Boolean);
   const hv = horasVentana(hl), canal = hl && hl.ult ? (CANALES[hl.ult.canal] || [hl.ult.canal])[0] : '';
   const ventana = hv == null ? null : hv > 0
     ? h('small', { class: 'ventana' + (hv <= 6 ? ' warn' : '') }, 'Quedan ' + Math.max(1, Math.round(hv)) + ' h para contestarle desde acá por ' + canal)
     : h('small', { class: 'ventana warn' }, hl.ult.canal === 'whatsapp' ? 'Pasaron 24 h: por WhatsApp solo se le puede mandar una plantilla' : 'Pasaron 24 h: desde acá ya no se le puede escribir por ' + canal);
-  return txt || ventana ? h('div', { class: 'hilo-datos' }, txt ? h('small', {}, txt) : null, ventana) : null;
+  return partes.length || ventana ? h('div', { class: 'hilo-datos' }, partes.length ? h('small', {}, partes.flatMap((p, i) => i ? [' · ', p] : [p])) : null, ventana) : null;
 }
 function vHilo(app, id) {
   const e = POR_ID.get(+id); if (!e) return app.append(vacio('No encontré la conversación.', 'message', irA('#/bandeja', 'Volver a la Bandeja', false)));
@@ -1181,4 +1198,6 @@ Object.assign(VISTAS, { retargeting: vRetargeting });
 
 
 /* número de mensajes esperando respuesta en el título de la pestaña (se ve aunque estés en otra pestaña) */
-function actualizarTitulo() { try { const n = hilos().filter(x => x.ultDir === 'in' && atendible(x.e)).length; document.title = (n ? '(' + n + ') ' : '') + 'MXC CRM'; } catch (e) {} }
+function actualizarTitulo() { try { const n = hilos().filter(x => x.ultDir === 'in' && atendible(x.e)).length; document.title = (n ? '(' + n + ') ' : '') + 'MXC CRM';
+  // el número también en el ícono de la app del celular (iPhone con la app en la pantalla de inicio y avisos permitidos; si no se puede, no pasa nada)
+  if ('setAppBadge' in navigator) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); } catch (e) {} }

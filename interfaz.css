@@ -147,3 +147,12 @@ tr.stock-pl td{padding-top:0;border-top:0}
 .hilo-datos .ventana{margin-top:2px}
 .hilo-datos .ventana.warn{color:var(--warn);font-weight:700}
 .item .ult-msg{color:var(--text-2)}
+
+/* Que el celu no seleccione como texto lo que se toca (11/12, la esfera de Claudio "se seleccionaba y se bugeaba"):
+   esfera, avatares, botones, pestañas, menú, chips, indicadores y filas de las listas se comportan como una app.
+   El texto de los mensajes, los datos del cliente y los campos para escribir se siguen pudiendo seleccionar y copiar. */
+.hero,.hero *,.avatar,button,.btn,#tabs,#menu-items,#top,.chip,.kpi,.punto,.dia-sep,.emb-capa>summary,.filtrocanal,.item,label,summary{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.hero canvas.esfera{touch-action:pan-y;-webkit-tap-highlight-color:transparent}   /* de costado gira la esfera; para arriba o abajo hace scroll */
+button,.btn,a,summary,label,select{touch-action:manipulation}                     /* sin zoom por doble toque en los controles */
+/* @usuario y teléfono de la conversación: se copian con un toque */
+.hilo-datos .copiable{display:inline;min-height:0;min-width:0;padding:0;margin:0;border:0;border-radius:0;background:none;box-shadow:none;color:inherit;font:inherit;letter-spacing:0;text-transform:none;text-decoration:underline dotted;text-underline-offset:3px;cursor:copy;-webkit-user-select:text;user-select:text}
