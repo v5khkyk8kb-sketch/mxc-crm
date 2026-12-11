@@ -538,7 +538,8 @@ function bloqueEnvio(e, ta, canalPref, key, ia, extras = []) {
   const asuntoI = h('input', { type: 'text', 'aria-label': 'Asunto del mail', placeholder: 'Asunto', value: ta._asuntoInicial || 'MXC Perfumería' });
   ta._asunto = () => asuntoI.value.trim() || 'MXC Perfumería';
   const aviso = h('small', { class: 'directo' });
-  const pintar = () => { enviar.replaceChildren(ico('next', 18), directoML() ? ' Enviar por Mercado Libre' : directoWA() ? ' Enviar por WhatsApp' : directoMeta() ? ' Enviar por ' + CANALES[canal.value][0] : directoMail() ? ' Enviar mail' : ' Copiar texto'); asuntoI.hidden = canal.value !== 'mail'; aviso.textContent = directoMail() ? 'Se manda directo desde el Gmail de MXC (ventas.mxcperfumeria) a ' + e.email + ', sin abrir tu correo.' : (canal.value === 'instagram' && !directoMeta()) ? 'Instagram no deja mandar el primer mensaje desde afuera de su app: se prepara el texto acá para que lo copies (no se abre ninguna app). Cuando te responda, ya podés contestarle desde acá.' : directoMeta() ? 'Se manda directo por ' + CANALES[canal.value][0] + ', sin salir del CRM. Solo se puede responder dentro de las 24 h desde el último mensaje del cliente.' : directoML() ?'Se manda directo a Mercado Libre, sin salir del CRM.' : directoWA() ? 'Se manda directo por WhatsApp, sin salir del CRM. Dentro de las 24 h desde que el cliente escribió va texto libre; fuera de esa ventana te ofrece plantillas.' : ''; };
+  const pintar = () => { const [t1, t2] = directoML() ? ['Enviar', ' por Mercado Libre'] : directoWA() ? ['Enviar', ' por WhatsApp'] : directoMeta() ? ['Enviar', ' por ' + CANALES[canal.value][0]] : directoMail() ? ['Enviar mail', ''] : ['Copiar texto', ''];   // en el celular "por X" se oculta: el canal ya se ve al lado
+    enviar.replaceChildren(ico('next', 18), ' ' + t1, t2 ? h('span', { class: 'env-por' }, t2) : null); asuntoI.hidden = canal.value !== 'mail'; aviso.textContent = directoMail() ? 'Se manda directo desde el Gmail de MXC (ventas.mxcperfumeria) a ' + e.email + ', sin abrir tu correo.' : (canal.value === 'instagram' && !directoMeta()) ? 'Instagram no deja mandar el primer mensaje desde afuera de su app: se prepara el texto acá para que lo copies (no se abre ninguna app). Cuando te responda, ya podés contestarle desde acá.' : directoMeta() ? 'Se manda directo por ' + CANALES[canal.value][0] + ', sin salir del CRM. Solo se puede responder dentro de las 24 h desde el último mensaje del cliente.' : directoML() ?'Se manda directo a Mercado Libre, sin salir del CRM.' : directoWA() ? 'Se manda directo por WhatsApp, sin salir del CRM. Dentro de las 24 h desde que el cliente escribió va texto libre; fuera de esa ventana te ofrece plantillas.' : ''; };
   let espera = null;                    // envío directo en cuenta regresiva (se puede deshacer)
   const cancelarEspera = msg => { if (!espera) return; clearInterval(espera.t); espera = null; ta.disabled = false; canal.disabled = false; conf.replaceChildren(); pintar(); if (msg) toast(msg); };
   const directo = () => directoML() ? () => enviarML(e, ta, key, enviar) : directoWA() ? () => enviarWA(e, ta, key, enviar) : directoMeta() ? () => enviarMeta(e, canal.value, ta, key, enviar) : directoMail() ? () => enviarMail(e, ta, key, enviar) : null;
@@ -642,7 +643,7 @@ function listaHilos(sel) {
 function vBandeja(app) {
   const sinR = hilos().filter(x => x.ultDir === 'in' && atendible(x.e)).length;
   app.append(h('div', { class: 'row' }, h('h2', { class: 'sp' }, 'Bandeja'), h('small', {}, sinR + ' esperan respuesta')));
-  app.append(h('small', { class: 'directo' }, 'En vivo: los mensajes nuevos de WhatsApp, Instagram y Facebook aparecen solos. TikTok se anota a mano.'));
+  app.append(h('small', { class: 'directo intro' }, 'En vivo: los mensajes nuevos de WhatsApp, Instagram y Facebook aparecen solos. TikTok se anota a mano.'));
   app.append(listaHilos());
 }
 const burbuja = m => { const d = dirEf(m); return h('div', { class: 'burbuja ' + d }, h('small', {}, [fmtF(m.fecha), (CANALES[m.canal] || [m.canal])[0], infer(m) ? 'recibido (inferido)' : d === 'in' ? 'recibido' : d === 'int' ? 'nota' : 'enviado'].filter(Boolean).join(' · ')), h('div', {}, m.resumen || '')); };
@@ -667,10 +668,12 @@ function vHilo(app, id) {
   const wrap = h('div', { class: 'dos' }), der = h('div', { class: 'der' });
   wrap.append(listaHilos(e.id), der); app.append(wrap);
   const hl = hilos().find(x => x.e.id === e.id), msgs = hl ? [...hl.msgs].reverse() : [], blq = bloqueada(e);
-  der.append(volver('#/bandeja', 'Bandeja'), h('h2', {}, e.nombre), h('div', {}, chips(e)),
-    h('div', { class: 'row' }, h('a', { class: 'btn sec', href: '#/empresa/' + e.id }, 'Ficha'), h('a', { class: 'btn sec', href: '#/rama/' + e.id }, 'Rama'), h('a', { class: 'btn sec', href: '#/cotizar/' + e.id }, 'Cotizar')));
+  // las 4 acciones en una sola fila (en el celular se desliza de costado en vez de ocupar dos renglones)
+  const acciones = h('div', { class: 'row acciones-hilo' }, h('a', { class: 'btn sec', href: '#/empresa/' + e.id }, 'Ficha'), h('a', { class: 'btn sec', href: '#/rama/' + e.id }, 'Rama'), h('a', { class: 'btn sec', href: '#/cotizar/' + e.id }, 'Cotizar'));
+  der.append(volver('#/bandeja', 'Bandeja'), h('h2', {}, e.nombre), h('div', {}, chips(e)), acciones);
+  $('#tit').textContent = e.nombre;   // arriba se ve con quién hablás aunque bajes hasta la respuesta
   if (blq) der.append(h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 20), h('div', {}, 'No contactar: ' + (e.no_contactar_motivo || '') + '. No se puede enviar.')));
-  if (hl && hl.ultDir === 'in' && !blq) der.append(h('div', { class: 'row' }, h('button', { class: 'sec', title: 'Atajo: e', onclick: () => resolverHilo(e.id, true) }, ico('check', 18), ' Resuelto (no necesita respuesta)')));
+  if (hl && hl.ultDir === 'in' && !blq) acciones.append(h('button', { class: 'sec', title: 'Atajo: e', onclick: () => resolverHilo(e.id, true) }, ico('check', 18), ' Resuelto ', h('span', { class: 'no-celu' }, '(no necesita respuesta)')));
   requestAnimationFrame(() => { const s = $('.izq .hilo.sel'); s && s.scrollIntoView({ block: 'nearest' }); });
   const avs = avisos().filter(a => a.emp === e.id && a.tipo !== 'Tarea vencida' && a.tipo !== 'Pago'), av = avs.find(a => a.key.startsWith('resp:')) || avs[0];   // el cobro se resuelve en Claudio/Ventas, no al contestar
   if (av && !blq) der.append(h('div', { class: 'card aviso p' + av.p }, chipP(av.p), h('p', { class: 'razon' }, ico('sparkles', 18), h('span', {}, av.razon)),
@@ -680,9 +683,12 @@ function vHilo(app, id) {
   const ta = h('textarea', { rows: 3, placeholder: blq ? 'Bloqueado' : 'Escribí la respuesta', disabled: blq });
   const plant = h('select', { disabled: blq, onchange: ev => { if (ev.target.value) ta.value = PLANTILLAS[ev.target.value]; ev.target.value = ''; } }, h('option', { value: '' }, 'Respuestas rápidas…'), Object.keys(PLANTILLAS).map(k => h('option', { value: k }, k)));
   const iaH = blq ? { boton: null, info: h('div') } : botonIA(e, ta);
-  if (blq) der.append(h('div', { class: 'card' }, ta));
-  else der.append(h('div', { class: 'card' }, bloqueEnvio(e, ta, hl && hl.ult.canal, av && av.key, iaH, [plant]),
-    h('small', {}, (ML_DIRECTO ? 'WhatsApp, Instagram, Facebook y Mercado Libre se mandan' : 'WhatsApp, Instagram y Facebook se mandan') + ' directo desde acá, con 5 segundos para deshacer (Cmd+Enter o Ctrl+Enter en la compu). El mail también sale directo.' + (ML_DIRECTO ? '' : ' Mercado Libre por ahora se responde desde el sistema de Recover: te copia el texto.') + ' Si un canal no deja mandar desde acá, te explica por qué, copia el texto y podés registrar que lo mandaste.')));
+  if (blq) der.append(h('div', { class: 'card caja-resp' }, ta));
+  else der.append(h('div', { class: 'card caja-resp' }, bloqueEnvio(e, ta, hl && hl.ult.canal, av && av.key, iaH, [plant]),
+    h('small', { class: 'ayuda-envio' }, (ML_DIRECTO ? 'WhatsApp, Instagram, Facebook y Mercado Libre se mandan' : 'WhatsApp, Instagram y Facebook se mandan') + ' directo desde acá, con 5 segundos para deshacer (Cmd+Enter o Ctrl+Enter en la compu). El mail también sale directo.' + (ML_DIRECTO ? '' : ' Mercado Libre por ahora se responde desde el sistema de Recover: te copia el texto.') + ' Si un canal no deja mandar desde acá, te explica por qué, copia el texto y podés registrar que lo mandaste.')));
+  // celular: al abrir la conversación baja directo a los últimos mensajes y la caja de respuesta (como WhatsApp).
+  // Solo al abrirla: si la pantalla se actualiza mientras leés (mensaje nuevo, tocaste un botón), no te mueve.
+  if (!ruta.misma && matchMedia('(max-width: 899px)').matches) requestAnimationFrame(() => { const c = der.querySelector('.caja-resp'); if (c) c.scrollIntoView({ block: 'end' }); });
 }
 
 /* mails */
@@ -1083,7 +1089,7 @@ function vRetargeting(app) {
   const fila = ({ e, d }) => h('div', { class: 'card' },
     h('div', { class: 'row' }, h('a', { class: 'sp', href: '#/hilo/' + e.id }, h('b', {}, e.nombre)), h('span', { class: 'chip' }, e.etapa)),
     h('small', {}, 'Último contacto hace ' + d + ' días' + (canales(e).length ? ' · ' + canales(e).join(', ') : '')),
-    h('div', { class: 'row acciones' },
+    h('div', { class: 'row acciones rt-acciones' },
       h('button', { class: 'sec', type: 'button', onclick: copiar }, 'Copiar mensaje'),
       h('button', { type: 'button', onclick: () => {
         const canal = (e.campos || {}).meta_instagram_id ? 'instagram' : hayWA(e) ? 'whatsapp' : e.email ? 'mail' : 'nota';
@@ -1092,7 +1098,7 @@ function vRetargeting(app) {
         ruta();
       } }, ico('check', 16), ' Ya lo mandé')));
   app.append(h('h2', {}, 'Retargeting'),
-    h('small', {}, 'Clientes que todavía no compraron y no contestan hace ' + RT_DIAS + ' días o más: lo último lo mandaste vos. Un mensaje para retomar, una sola vez por cliente. Los que esperan tu respuesta están en la Bandeja.'),
+    h('small', { class: 'intro' }, 'Clientes que todavía no compraron y no contestan hace ' + RT_DIAS + ' días o más: lo último lo mandaste vos. Un mensaje para retomar, una sola vez por cliente. Los que esperan tu respuesta están en la Bandeja.'),
     h('div', { class: 'kpis' }, kpi(String(l.length), 'para retomar hoy'), kpi(String(hechos.length), 'ya retomados'), kpi(String(volvieron), 'contestaron después')),
     h('div', { class: 'card' }, h('b', {}, 'Mensaje'), h('p', {}, RT_TEXTO), h('small', {}, 'Es tu respuesta guardada /seguimiento.')),
     h('div', { class: 'banner info' }, ico('bell', 18), h('div', {},

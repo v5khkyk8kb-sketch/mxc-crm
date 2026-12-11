@@ -1,0 +1,77 @@
+/* Celular (11/12): pantallas más cortas y directas para usar con una mano.
+   Se carga última y casi todo va dentro de @media(max-width:899px): en la compu no cambia nada. */
+
+/* piezas que existen en todos los tamaños */
+.solo-celu{display:none}
+.filtros-mas{display:contents}                 /* en la compu los filtros siguen en la misma grilla de siempre */
+.fila-buscar{display:flex;gap:8px;align-items:stretch}
+.fila-buscar input{flex:1;min-width:0}
+.acciones-hilo>button{white-space:nowrap}     /* "Resuelto (no necesita respuesta)" en un solo renglón dentro del botón */
+
+@media(max-width:899px){
+  .solo-celu{display:inline-flex}
+  .no-celu{display:none}
+  #tit{min-width:0}                              /* el nombre largo del cliente se corta con "…" en vez de empujar la lupa */
+
+  /* títulos y textos de ayuda: menos alto antes de lo importante */
+  #app h2{font-size:20px;margin:12px 0 8px}
+  .intro{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer;margin-bottom:8px}
+  .intro.abierta{display:block;-webkit-line-clamp:unset}
+
+  /* indicadores (Hoy, Retargeting, Meta Ads): más bajos y con letra legible */
+  .kpis{gap:8px;margin-bottom:12px}
+  .kpi{padding:10px 12px}
+  .kpi b{font-size:clamp(20px,6vw,26px)}
+  .kpi small{font-family:inherit;text-transform:none;letter-spacing:0;font-size:13px;line-height:1.3;margin-top:4px}
+  .kpi small::first-letter{text-transform:uppercase}
+
+  /* listas (Bandeja, Contactos, Ventas…): filas más bajas y sin la esquina de adorno */
+  .card.item{padding:10px 12px;margin:0 0 8px}
+  .card.item::after{display:none}
+  .item.hilo>small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  /* tres indicadores (Retargeting): en una sola fila en vez de 2 + 1 */
+  .kpis:has(>:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}
+
+  /* retargeting: "Copiar mensaje" y "Ya lo mandé" lado a lado */
+  .rt-acciones{flex-wrap:nowrap}
+  .rt-acciones>button{flex:1 1 0;min-width:0;padding:8px 10px}
+
+  /* períodos (Embudo) en una sola fila */
+  .emb-periodo{flex-wrap:nowrap;gap:6px}
+  .emb-periodo>button{flex:1 1 0;min-width:0;padding:8px 4px;font-size:14px}
+
+  /* conversación */
+  .dos{grid-template-columns:minmax(0,1fr)}     /* sin esto, una fila que se desliza de costado ensancha toda la pantalla */
+  .dos>.der{min-width:0}
+  .acciones-hilo{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:6px;margin:6px 0;padding-bottom:2px}
+  .acciones-hilo::-webkit-scrollbar{display:none}
+  .acciones-hilo>.btn,.acciones-hilo>button{flex:1 0 auto;padding:8px 10px;min-height:44px;font-size:15px}
+  .der>.card.aviso{padding:10px 12px}
+  .chat{max-height:none;overflow:visible}       /* un solo scroll (el de la página), no uno adentro de otro */
+  .caja-resp{padding:10px;scroll-margin-bottom:calc(76px + env(safe-area-inset-bottom))}
+  .caja-resp .ayuda-envio{display:none}
+  .caja-resp textarea{min-height:76px}
+  .caja-resp .rapidas,.caja-resp .ia-fila{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .caja-resp .rapidas::-webkit-scrollbar,.caja-resp .ia-fila::-webkit-scrollbar{display:none}
+  .caja-resp .rapidas>*,.caja-resp .ia-fila>button{flex:0 0 auto}
+  .caja-resp .ia-fila>button{padding:8px 12px}
+  .caja-resp .ia-fila>select{flex:1 1 auto;min-width:0;width:auto}
+  .envio-fila{flex-direction:row;gap:8px}
+  .envio-fila select{flex:0 0 auto;max-width:52%;width:auto}
+  .envio-fila .enviar{flex:1 1 auto;min-width:0;width:auto;text-transform:none;letter-spacing:.01em}
+  body:has(.envio textarea:focus) #tabs{display:none}   /* mientras escribís, la barra de abajo no tapa nada */
+
+  /* contactos: los filtros quedan plegados detrás de "Filtros" */
+  .filtros:not(.abiertos) .filtros-mas{display:none}
+  .tog-filtros{flex:0 0 auto;gap:6px;padding:8px 14px}
+  .fila-cuenta .vacio{padding:0;margin:0;display:block;text-align:left}
+}
+
+@media(max-width:600px){
+  .fila-cuenta .csv{display:none}               /* bajar un Excel desde el celu no se usa: queda en la compu */
+}
+
+@media(max-width:480px){
+  .env-por{display:none}                         /* "Enviar por Instagram" → "Enviar": el canal ya está elegido al lado */
+}

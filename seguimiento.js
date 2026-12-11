@@ -106,7 +106,7 @@ function vSeguimiento(app, arg) {
   const todos = EMP.filter(enSeg), pend = segPendientes(), t = hoy();
   const atrasados = todos.filter(e => { const p = pasoDe(e); return p && p.vence && p.vence < t && !bloqueada(e); }).length;
   const sinPaso = todos.filter(e => !pasoDe(e) && !bloqueada(e)).length, sug = sugeridosSeg(H);
-  app.append(h('h2', {}, 'Seguimiento especial'), h('small', {}, 'Los contactos que querés perseguir de cerca: cuándo toca, qué decirles y cómo viene cada uno.'),
+  app.append(h('h2', {}, 'Seguimiento especial'), h('small', { class: 'intro' }, 'Los contactos que querés perseguir de cerca: cuándo toca, qué decirles y cómo viene cada uno.'),
     h('div', { class: 'kpis' }, kpi(todos.length, 'en seguimiento'), kpi(pend.length, 'para mover hoy', pend.length ? 'warn' : ''), kpi(atrasados, 'atrasados', atrasados ? 'bad' : ''), kpi(sinPaso, 'sin próximo paso')));
   app.append(h('div', { class: 'row' }, [['hoy', 'Para hoy (' + pend.length + ')'], ['todos', 'Todos (' + todos.length + ')'], ['sugeridos', 'Sugeridos (' + sug.length + ')']].map(([k, n]) => h('a', { class: 'btn ' + (tab === k ? '' : 'sec'), href: '#/seguimiento/' + k }, n))));
   const orden = (a, b) => { const pa = pasoDe(a), pb = pasoDe(b); return (pa ? pa.vence || '9' : '0').localeCompare(pb ? pb.vence || '9' : '0'); };

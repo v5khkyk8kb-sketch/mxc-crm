@@ -40,6 +40,9 @@
     capa.append(o); setTimeout(() => o.remove(), 600);
   }, { passive: true });
 
+  // --- celular: los textos de ayuda largos (.intro) se muestran en 2 renglones; un toque los abre o los cierra ---
+  document.addEventListener('click', ev => { const t = ev.target.closest && ev.target.closest('.intro'); if (t) t.classList.toggle('abierta'); });
+
   // --- cambio de pantalla: las secciones entran suave (solo al cambiar de pantalla, no al tocar un botón) ---
   if (!quieto) window.addEventListener('hashchange', () => {
     const app = document.getElementById('app'); if (!app) return;

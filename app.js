@@ -328,6 +328,7 @@ let rutaPrevia = null;
 function ruta() {
   const [, v = 'hoy', arg] = location.hash.split('/');
   const misma = rutaPrevia === location.hash, y = window.scrollY; rutaPrevia = location.hash;   // misma pantalla (tocaste un botón): no saltar arriba
+  ruta.misma = misma;   // las pantallas saben si recién se abrieron (la conversación baja hasta la respuesta solo al abrirla)
   if (window.marcarMenu) marcarMenu(v);
   const app = $('#app'); app.replaceChildren();
   (VISTAS[v] || vHoy)(app, arg); window.scrollTo(0, misma ? y : 0);
@@ -402,11 +403,19 @@ function vContactos(app) {
       .map(([v, l]) => h('option', { value: v, selected: F.marca === v }, l)));
   const embudoSel = h('select', { 'aria-label': 'Embudo', onchange: ev => { F.embudo = ev.target.value; pag = 1; lista(); } },
     [['', 'Clientes y revendedores'], ['clientes', 'Solo clientes'], ['revendedores', 'Solo revendedores']].map(([v, l]) => h('option', { value: v, selected: F.embudo === v }, l)));
-  app.append(h('div', { class: 'filtros' }, h('div', { class: 'full' }, q),
-    sel('etapa', 'Etapa', ETAPAS), sel('prio', 'Prioridad', ['A', 'B', 'C']), sel('rubro', 'Rubro', uniq('rubro')), sel('depto', 'Departamento', uniq('departamento')),
-    h('div', {}, marcas), h('div', {}, embudoSel)),
-    h('div', { class: 'row' }, cont, h('span', { class: 'sp' }),
-      h('button', { class: 'sec', onclick: guardarSegmento }, ico('star', 18), ' Guardar filtro'), h('button', { class: 'sec', onclick: exportarCSV }, 'Excel (CSV)')),
+  // en el celular los 6 filtros quedan plegados detrás de un botón "Filtros (n)": la lista se ve de entrada
+  const nFiltros = () => ['etapa', 'prio', 'rubro', 'depto', 'marca', 'embudo'].filter(k => F[k]).length;
+  const filtros = h('div', { class: 'filtros' });
+  const togTxt = h('span', {}), togFiltros = h('button', { type: 'button', class: 'sec solo-celu tog-filtros', 'aria-expanded': 'false',
+    onclick: () => togFiltros.setAttribute('aria-expanded', String(filtros.classList.toggle('abiertos'))) }, ico('sliders', 18), togTxt);
+  const pintarTog = () => { const n = nFiltros(); togTxt.textContent = n ? ' Filtros (' + n + ')' : ' Filtros'; };
+  filtros.addEventListener('change', pintarTog); pintarTog();
+  filtros.append(h('div', { class: 'full fila-buscar' }, q, togFiltros),
+    h('div', { class: 'filtros-mas' }, sel('etapa', 'Etapa', ETAPAS), sel('prio', 'Prioridad', ['A', 'B', 'C']), sel('rubro', 'Rubro', uniq('rubro')), sel('depto', 'Departamento', uniq('departamento')),
+      h('div', {}, marcas), h('div', {}, embudoSel)));
+  app.append(filtros,
+    h('div', { class: 'row fila-cuenta' }, cont, h('span', { class: 'sp' }),
+      h('button', { class: 'sec', onclick: guardarSegmento }, ico('star', 18), ' Guardar filtro'), h('button', { class: 'sec csv', onclick: exportarCSV }, 'Excel (CSV)')),
     segmentosUI(), out);
   function filtrar() {
     const qq = F.q.trim().toLowerCase().replace(/^@/, ''), qd = qq.replace(/\D/g, '');

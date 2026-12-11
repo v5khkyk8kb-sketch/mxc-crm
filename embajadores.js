@@ -119,7 +119,7 @@ function vEmbajadores(app, arg) {
   const tab = ['todos', 'hoy', 'candidatos', 'activos'].includes(arg) ? arg : 'todos', H = new Map(hilos().map(x => [x.e.id, x]));
   const todos = EMP.filter(enEmb), pend = embPendientes();
   const act = todos.filter(e => estadoEmb(e) === 'Activo'), cand = todos.filter(e => ['Candidato', 'Invitado'].includes(estadoEmb(e)));
-  app.append(h('h2', {}, 'Embajadores de la marca'), h('small', {}, 'La gente que representa a MXC: invitalos, seguí cada conversación y mantenelos activos.'),
+  app.append(h('h2', {}, 'Embajadores de la marca'), h('small', { class: 'intro' }, 'La gente que representa a MXC: invitalos, seguí cada conversación y mantenelos activos.'),
     h('div', { class: 'kpis' }, kpi(todos.length, 'embajadores'), kpi(act.length, 'activos'), kpi(cand.length, 'candidatos e invitados'), kpi(pend.length, 'para mover hoy', pend.length ? 'warn' : '')));
 
   // agregar: uno que ya está en el CRM, o uno nuevo
