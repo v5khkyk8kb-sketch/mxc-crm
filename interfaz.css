@@ -124,3 +124,15 @@ tr.stock-pl td{padding-top:0;border-top:0}
 .selector-embudo a small{font-weight:600;opacity:.75}
 .selector-embudo a.activo{background:var(--brand);color:var(--on-brand);border-color:var(--brand)}
 .selector-embudo a.activo small{opacity:1}
+
+/* Ventas cerradas en los chats (11/12): aviso en la conversación, bloque en Ventas y formulario de 2 toques */
+.vc-caja h3{margin:4px 0 6px;font-size:16px}
+.vc-fila{padding:10px 0;border-top:1px solid var(--border)}
+.vc-caja>.vc-fila:first-child{border-top:0;padding-top:0}
+.vc-fila .cita{display:block;font-style:italic;color:var(--text-2);margin:4px 0 2px;overflow-wrap:anywhere}
+.venta-rapida{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:end;margin:10px 0}
+.venta-rapida label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--text-2);min-width:0}
+.venta-rapida input,.venta-rapida select{width:100%;min-width:0;flex:none}
+.venta-rapida button{grid-column:1/-1}
+.venta-rapida select{min-height:50px}
+@media(max-width:480px){.venta-rapida{grid-template-columns:1fr 1fr}.venta-rapida label:nth-of-type(3){grid-column:1/-1}}

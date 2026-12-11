@@ -23,6 +23,8 @@ function etapasEmbudo(app) {
   const enJuego = todos.filter(e => !FINALES.includes(e.etapa) && e.etapa !== 'Prospecto');
   const potencial = enJuego.reduce((a, e) => a + (+e.valor_estimado || 0), 0);
   const mes = hoy().slice(0, 7), vMes = S.ventas.filter(v => (v.fecha || '').startsWith(mes) && v.estado !== 'Cancelado');
+  // + las cerradas en los chats sin cargar, igual que en Ventas (si no, las dos pantallas darían montos distintos)
+  const vcMes = typeof ventasChat === 'function' ? ventasChat().pendientes.filter(v => v.fecha.startsWith(mes)) : [];
   const ganados = todos.filter(e => e.etapa === 'Ganado').length, perdidos = todos.filter(e => e.etapa === 'Perdido').length;
 
   app.append(h('h2', {}, 'Por etapas del CRM'),
@@ -32,7 +34,7 @@ function etapasEmbudo(app) {
       kpi(potencial ? pesos(potencial) : '—', 'valor estimado en juego'),
       kpi(enJuego.filter(frenado).length, 'frenados (pasó su plazo)', enJuego.some(frenado) ? 'bad' : 'ok'),
       kpi(ganados + perdidos ? Math.round(ganados / (ganados + perdidos) * 100) + '%' : '—', 'cierre (ganados vs perdidos)'),
-      kpi(vMes.length ? pesos(vMes.reduce((a, v) => a + (+v.total || 0), 0)) : '0', 'vendido este mes', '', '#/ventas')));
+      kpi(vMes.length + vcMes.length ? pesos(vMes.reduce((a, v) => a + (+v.total || 0), 0) + vcMes.reduce((a, v) => a + (v.monto || 0), 0)) : '0', 'vendido este mes', '', '#/ventas')));
 
   for (const [emb, fases] of Object.entries(EMB_FASES)) {
     const base = todos.filter(e => embudoDe(e) === emb);
@@ -169,6 +171,13 @@ function embudoGeneral(zona) {
   const deAnuncio = id => !!(((POR_ID.get(id) || {}).campos || {}).anuncio);
   const porAnuncio = nuevos.filter(m => deAnuncio(m.empresa_id)).length;
   const vtsAnuncio = vts.filter(v => deAnuncio(v.empresa_id));
+  // ventas cerradas en los chats sin cargar (ventas-chat.js) y quién pidió precio en el chat: el embudo mide lo que pasa en los
+  // mensajes, no solo lo que alguien cargó a mano (11/12: había 0 ventas cargadas y 6 cerradas en los chats)
+  const det = typeof ventasChat === 'function' ? ventasChat().pendientes.filter(v => enPer(v.fecha)) : [], detAnuncio = det.filter(v => v.anuncio);
+  const sumaChat = l => l.reduce((a, v) => a + (v.monto || 0), 0);
+  const RX_PRECIO = /(precio|cu[aá]nto (sale|cuesta|est[aá]|vale)|\$ ?\d)/i;
+  const precioChat = new Set(todosMsgs().filter(m => m.empresa_id && enPer(m.fecha) && dirEf(m) !== 'int' && RX_PRECIO.test(m.resumen || '')).map(m => m.empresa_id));
+  const pidieron = new Set([...precioChat, ...cots.map(c => c.empresa_id)]);
   const D = { meta: null, ig: null, metaErr: null, igErr: null };
 
   const pinta = () => {
@@ -176,7 +185,8 @@ function embudoGeneral(zona) {
     // ventas marcadas en los chats (etiqueta Pedido/Pagado/Enviado): Meta las registra solo si la persona vino por un anuncio. Son las
     // mismas ventas que el CRM cuenta como "de anuncio", medidas por otro lado: se toma la cifra mayor de las dos para no contar dos
     // veces una venta cargada en el CRM y también marcada en el chat (pedido de Joaquín, 9/12: "los que dicen paid" son ventas).
-    const vtsMeta = D.meta && M ? (M.compras || 0) : 0, extraMeta = Math.max(0, vtsMeta - vtsAnuncio.length), deAnuncioTot = Math.max(vtsAnuncio.length, vtsMeta);
+    const anuncioCRM = vtsAnuncio.length + detAnuncio.length, montoAnuncio = vtsAnuncio.reduce((a, v) => a + (+v.total || 0), 0) + sumaChat(detAnuncio);
+    const vtsMeta = D.meta && M ? (M.compras || 0) : 0, extraMeta = Math.max(0, vtsMeta - anuncioCRM), deAnuncioTot = Math.max(anuncioCRM, vtsMeta);
     const igPosts = D.ig ? (D.ig.posts || []).filter(p => enPer(p.fecha)) : [];
     const igAlc = D.ig && D.ig.insights ? igPosts.reduce((a, p) => a + (p.alcance || 0), 0) : null;
     const igInter = D.ig ? igPosts.reduce((a, p) => a + (p.likes || 0) + (p.comentarios || 0), 0) : null;
@@ -197,15 +207,18 @@ function embudoGeneral(zona) {
         ...porCanal(nuevos.map(m => m.canal)).map(([c, n]) => [nomC(c), N(n)]),
         ['…de esos, vinieron de un anuncio', N(porAnuncio)],
         ['Meta Ads · conversaciones y leads (según Meta)', D.meta ? N(M.conversaciones + M.leads) : cargando('meta') || 'sin dato']] },
-      { k: 'cot', t: 'Pidieron precio', s: 'Cotizaciones armadas', n: cots.length, filas: [
+      { k: 'cot', t: 'Pidieron precio', s: 'En el chat o con una cotización', n: pidieron.size, filas: [
+        ['Preguntaron el precio o se lo pasaste en el chat', N(precioChat.size)],
+        ['Cotizaciones armadas', N(cots.length)],
         ...porCanal(cots.map(c => canalEmp(c.empresa_id))).map(([c, n]) => [nomC(c), N(n)]),
         ['Monto cotizado', pesos(cots.reduce((a, c) => a + (+c.total || 0), 0))]] },
-      { k: 'vta', t: 'Compraron', s: 'Ventas del CRM y chats marcados Pagado', n: vts.length + extraMeta, filas: [
+      { k: 'vta', t: 'Compraron', s: 'Ventas cargadas, cerradas en los chats y marcadas Pagado', n: vts.length + det.length + extraMeta, filas: [
         ...porCanal(vts.map(v => typeof canalDeVenta === 'function' ? canalDeVenta(v) : 'sin dato')).map(([c, n]) => [nomC(c), N(n)]),
+        ['Cerradas en los chats ("quedó agendado"), sin cargar', N(det.length) + (sumaChat(det) ? ' · ' + pesos(sumaChat(det)) + ' según los chats' : '')],
         ['Marcadas en los chats como Pedido, Pagado o Enviado (según Meta, solo de anuncios)', D.meta ? N(vtsMeta) : cargando('meta') || 'sin dato'],
-        extraMeta ? ['…sumadas acá porque no están cargadas en el CRM', N(extraMeta)] : null,
+        extraMeta ? ['…sumadas acá porque no están ni cargadas ni cerradas en los chats del CRM', N(extraMeta)] : null,
         ['Vendido (cargado en el CRM)', pesos(vts.reduce((a, v) => a + (+v.total || 0), 0))],
-        ['…de gente que vino por un anuncio', N(vtsAnuncio.length) + (vtsAnuncio.length ? ' · ' + pesos(vtsAnuncio.reduce((a, v) => a + (+v.total || 0), 0)) : '')],
+        ['…de gente que vino por un anuncio (cargadas y de los chats)', N(anuncioCRM) + (montoAnuncio ? ' · ' + pesos(montoAnuncio) : '')],
         D.meta && M.gasto ? ['Gasto en Meta Ads', plataMeta(M.gasto)] : null,
         D.meta && M.gasto && (M.conversaciones + M.leads) ? ['Costo por contacto de anuncios (según Meta)', plataMeta(M.gasto / (M.conversaciones + M.leads))] : null,
         D.meta && M.gasto && deAnuncioTot ? ['Costo de anuncios por cada venta que vino de un anuncio', plataMeta(M.gasto / deAnuncioTot)] : null].filter(Boolean) }];
@@ -219,13 +232,14 @@ function embudoGeneral(zona) {
         P && P.campanas_activas ? h('small', {}, 'Presupuesto de las campañas activas: ' + plataMeta(P.diario_activo) + ' por día · ' + P.campanas_activas + (P.campanas_activas === 1 ? ' campaña' : ' campañas') + (P.sin_diario ? ' (' + P.sin_diario + ' con presupuesto por conjunto de anuncios)' : ''))
           : h('small', {}, 'No hay campañas activas ahora.'),
         h('small', {}, 'Ventas marcadas en los chats (Pagado): ' + vtsMeta + (vtsMeta && M.gasto ? ' · ' + plataMeta(M.gasto / vtsMeta) + ' de anuncios por venta' : '')),
-        vtsAnuncio.length ? h('small', {}, 'Vendido a gente que vino por un anuncio: ' + pesos(vtsAnuncio.reduce((a, v) => a + (+v.total || 0), 0)) + ' (' + vtsAnuncio.length + (vtsAnuncio.length === 1 ? ' venta' : ' ventas') + ')') : null]
+        anuncioCRM ? h('small', {}, 'Vendido a gente que vino por un anuncio: ' + pesos(montoAnuncio) + ' (' + anuncioCRM + (anuncioCRM === 1 ? ' venta' : ' ventas') + (detAnuncio.length ? ', ' + detAnuncio.length + ' de los chats' : '') + ')') : null]
         : [h('small', {}, D.metaErr ? 'Sin dato: ' + D.metaErr : CFG.adsUrl && db ? 'Cargando lo invertido…' : 'Meta Ads todavía no está conectado.')]));
     // el embudo con forma de embudo: cada capa más angosta que la anterior; el número y el % de paso dicen la proporción real
     const capas = [];
     niveles.forEach((nv, i) => {
       // contra qué paso se compara: las ventas de ML no pasan por cotización, así que ventas y cotizaciones se miden contra "Te escribieron"
-      const ref = nv.k === 'cot' || nv.k === 'vta' ? niveles[2] : niveles[i - 1], conv = ref && ref.n && nv.n != null ? Math.round(nv.n / ref.n * 1000) / 10 : null;
+      // (sin % si pasa de 100: en 7 días puede pedir precio gente que escribió antes de ese período)
+      const ref = nv.k === 'cot' || nv.k === 'vta' ? niveles[2] : niveles[i - 1], conv = ref && ref.n && nv.n != null && nv.n <= ref.n ? Math.round(nv.n / ref.n * 1000) / 10 : null;
       if (i) capas.push(h('div', { class: 'emb-paso' }, conv != null ? '↓ ' + conv.toLocaleString('es-UY') + '% ' + (ref === niveles[2] ? 'de los que te escribieron' : 'del paso anterior') : '↓'));
       capas.push(capaEmbudo('g:' + nv.k, i, nv, nv.n == null ? '—' : N(nv.n), () => [h('div', { class: 'card emb-tabla' }, nv.filas.map(([a, b]) => h('div', { class: 'row' }, h('span', { class: 'sp' }, a), h('b', {}, b))))]));
     });

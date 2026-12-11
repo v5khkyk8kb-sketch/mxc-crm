@@ -374,11 +374,13 @@ function vHoy(app) {
   const resp = typeof hilos === 'function' ? hilos().filter(x => x.ultDir === 'in' && !x.e.no_contactar).map(x => x.e) : EMP.filter(e => ['Escribió', 'Respondió'].includes(e.etapa) && !e.no_contactar);
   const nPend = EMP.filter(e => ['Consultó precio', 'Armando el pedido', 'Precios enviados'].includes(e.etapa)).length;
   const vHoyL = S.ventas.filter(v => v.fecha === t && v.estado !== 'Cancelado');
+  const vcHoy = typeof ventasChat === 'function' ? ventasChat().pendientes.filter(v => v.fecha === t) : [];   // cerradas hoy en los chats, sin cargar
+  const totHoy = vHoyL.reduce((a, v) => a + v.total, 0) + vcHoy.reduce((a, v) => a + (v.monto || 0), 0);
   const faltaPago = S.ventas.filter(v => v.estado === 'Falta pago').length, paraEnviar = S.ventas.filter(v => v.estado === 'Para enviar').length;
   app.append(h('div', { class: 'kpis' },
     kpi(venc.length, 'seguimientos vencidos', venc.length ? 'bad' : 'ok', '#/tareas'), kpi(deHoy.length, 'tareas de hoy', deHoy.length ? 'warn' : '', '#/tareas'),
     kpi(resp.length, 'esperan tu respuesta', resp.length ? 'warn' : '', '#/bandeja'), kpi(nPend, 'consultaron precio o arman pedido', '', '#/pipeline'),
-    kpi(vHoyL.length ? pesos(vHoyL.reduce((a, v) => a + v.total, 0)) : '0', 'ventas de hoy', '', '#/ventas'), kpi(faltaPago, 'ventas con falta de pago', faltaPago ? 'bad' : '', '#/ventas/falta'), kpi(paraEnviar, 'pagadas para enviar', paraEnviar ? 'warn' : '', '#/ventas/enviar')));
+    kpi(vHoyL.length + vcHoy.length ? pesos(totHoy) : '0', vcHoy.length ? 'ventas de hoy (con las de los chats)' : 'ventas de hoy', '', '#/ventas'), kpi(faltaPago, 'ventas con falta de pago', faltaPago ? 'bad' : '', '#/ventas/falta'), kpi(paraEnviar, 'pagadas para enviar', paraEnviar ? 'warn' : '', '#/ventas/enviar')));
   if (window.franjaClaudio) app.append(franjaClaudio());
   app.append(h('h2', {}, 'Vencidos'), ...(venc.length ? venc.map(x => tareaFila(x)) : [vacio('Nada vencido', 'check')]));
   app.append(h('h2', {}, 'Hoy'), ...(deHoy.length ? deHoy.map(x => tareaFila(x)) : [vacio('Nada para hoy', 'calendar')]));
@@ -741,9 +743,13 @@ function vVentas(app, arg) {
   app.append(volver('#/hoy', 'Hoy'), h('div', { class: 'row' }, h('h2', { class: 'sp' }, 'Ventas'), h('a', { class: 'btn sec', href: '#/mercadolibre' }, ico('cart', 18), ' Estado Mercado Libre')));
   const mes = hoy().slice(0, 7), act = S.ventas.filter(v => v.estado !== 'Cancelado');
   const delMes = act.filter(v => v.fecha.startsWith(mes)), gan = delMes.filter(v => v.ganancia != null);
-  app.append(h('div', { class: 'kpis' }, kpi(pesos(delMes.reduce((a, v) => a + v.total, 0)), 'vendido este mes'), kpi(delMes.length, 'ventas este mes'),
+  // las cerradas en los chats que nadie cargó también son ventas: se suman (con su monto del chat) hasta que se cargan
+  const vcMes = typeof ventasChat === 'function' ? ventasChat().pendientes.filter(v => v.fecha.startsWith(mes)) : [];
+  app.append(h('div', { class: 'kpis' }, kpi(pesos(delMes.reduce((a, v) => a + v.total, 0) + vcMes.reduce((a, v) => a + (v.monto || 0), 0)), 'vendido este mes'),
+    kpi(delMes.length + vcMes.length, vcMes.length ? 'ventas este mes (' + vcMes.length + ' de los chats, sin cargar)' : 'ventas este mes'),
     kpi(gan.length ? pesos(gan.reduce((a, v) => a + v.ganancia, 0)) : '—', 'ganancia del mes (ya descontadas comisiones)'),
     kpi(S.ventas.filter(v => v.estado === 'Falta pago').length, 'falta pago', S.ventas.some(v => v.estado === 'Falta pago') ? 'bad' : '', '#/ventas/falta')));
+  if (typeof bloqueVentasChat === 'function') bloqueVentasChat(app);
   // los números van DESPUÉS de la lista (8/12): en el celular la lista de ventas quedaba al fondo de todo
   const analisis = h('div', { id: 'ventas-numeros' });
   analisis.append(h('h2', {}, 'Números del negocio'), graficoVentas(act));
@@ -751,7 +757,8 @@ function vVentas(app, arg) {
   if (typeof seccionGastos === 'function') { seccionGastos(analisis); seccionCanalesVenta(analisis); seccionPronostico(analisis); }
   analisis.append(h('div', { class: 'row' }, h('button', { class: 'sec', onclick: exportarVentas }, 'Excel (CSV) — formato planilla del bot')));
   app.append(h('div', { class: 'row' }, h('a', { class: 'btn sec', href: '#/ventas', onclick: ev => { ev.preventDefault(); analisis.scrollIntoView({ behavior: 'smooth' }); } }, ico('chart', 18), ' Ver números del negocio')));
-  if (!S.ventas.length) app.append(vacio('Todavía no hay ventas. Se registran desde la ficha del cliente → Cotizar.', 'cash', irA('#/contactos', 'Buscar un cliente para cotizar', false)));
+  if (!S.ventas.length) app.append(vcMes.length ? vacio('Todavía no hay ventas cargadas. Cargá las de los chats de arriba con un toque, o desde la conversación → Venta.', 'cash')
+    : vacio('Todavía no hay ventas. Se cargan desde la conversación → Venta, o desde la ficha del cliente → Cotizar.', 'cash', irA('#/contactos', 'Buscar un cliente para cotizar', false)));
   const tarjetaVenta = v => h('div', { class: 'card' },
     h('div', { class: 'row' }, h('div', { class: 'sp' }, h('b', {}, v.cliente), h('small', {}, [fmtF(v.fecha), v.ciudad, v.pago].filter(Boolean).join(' · '))), h('b', {}, pesos(v.total))),
     h('small', {}, resumenItems(v.items) + (typeof detalleGanancia === 'function' ? detalleGanancia(v) : v.ganancia != null ? ' · ganancia ' + pesos(v.ganancia) : '')),

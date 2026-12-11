@@ -670,7 +670,13 @@ function vHilo(app, id) {
   const hl = hilos().find(x => x.e.id === e.id), msgs = hl ? [...hl.msgs].reverse() : [], blq = bloqueada(e);
   // las 4 acciones en una sola fila (en el celular se desliza de costado en vez de ocupar dos renglones)
   const acciones = h('div', { class: 'row acciones-hilo' }, h('a', { class: 'btn sec', href: '#/empresa/' + e.id }, 'Ficha'), h('a', { class: 'btn sec', href: '#/rama/' + e.id }, 'Rama'), h('a', { class: 'btn sec', href: '#/cotizar/' + e.id }, 'Cotizar'));
-  der.append(volver('#/bandeja', 'Bandeja'), h('h2', {}, e.nombre), h('div', {}, chips(e)), acciones);
+  // "Venta": cargarla ahí mismo con lo que se habló en el chat (11/12: las ventas se cierran en el chat y nadie las cargaba)
+  const zonaVenta = h('div');
+  if (!blq && typeof formVentaRapida === 'function') acciones.prepend(h('button', { class: 'sec', type: 'button', 'aria-expanded': 'false', onclick: ev => {
+    const abierto = !!zonaVenta.firstChild; ev.currentTarget.setAttribute('aria-expanded', String(!abierto));
+    zonaVenta.replaceChildren(abierto ? '' : formVentaRapida(e, ventaSugerida(e)));
+  } }, ico('cash', 18), ' Venta'));
+  der.append(volver('#/bandeja', 'Bandeja'), h('h2', {}, e.nombre), h('div', {}, chips(e)), acciones, zonaVenta, !blq && typeof avisoVentaChat === 'function' ? avisoVentaChat(e) : null);
   $('#tit').textContent = e.nombre;   // arriba se ve con quién hablás aunque bajes hasta la respuesta
   if (blq) der.append(h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 20), h('div', {}, 'No contactar: ' + (e.no_contactar_motivo || '') + '. No se puede enviar.')));
   if (hl && hl.ultDir === 'in' && !blq) acciones.append(h('button', { class: 'sec', title: 'Atajo: e', onclick: () => resolverHilo(e.id, true) }, ico('check', 18), ' Resuelto ', h('span', { class: 'no-celu' }, '(no necesita respuesta)')));

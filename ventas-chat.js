@@ -1,0 +1,146 @@
+'use strict';
+/* Ventas cerradas en el chat (11/12, pedido de Joaquín: "arreglá y medí las ventas").
+   Las ventas de MXC se cierran en los mensajes de Instagram y nadie las cargaba en el CRM: al 11/12 había 0 cargadas y
+   6 cerradas en los chats desde el 9/12. Siempre siguen la misma secuencia:
+     le pasan la cuenta (BBVA/BROU) → "Sería $1580" → el cliente manda el comprobante → "Ya quedó agendado".
+   El CRM la reconoce solo:
+   - Venta: un mensaje NUESTRO que confirma el agendado ("quedó agendado", "ya lo agendo"). No cuenta si todavía lo está
+     pidiendo ("le pido el comprobante y ya lo agendo").
+   - Monto: el último "$" que le dijimos en los 7 días anteriores ("Sería $1580"). Si no figura, queda sin monto: no se inventa.
+   - Esperando el comprobante: le pasamos la cuenta y todavía no se agendó nada.
+   Se suman en Hoy, Ventas y Embudo como "cerradas en los chats" hasta que se cargan con un toque o se descartan ("No fue venta"). */
+const VC = {
+  confirma: /(qued[oó] agendad|ya (lo |se lo |te lo )?agend|lo agendo|ya est[aá] agendad)/i,
+  todaviaNo: /(pido|comprobante|cuando|si me|apenas)/i,
+  cuenta: /(n\.?º de cuenta|n[uú]mero de cuenta|banco: ?bbva|brou: ?n|transferencia, envianos)/i,
+  llego: /(me lleg[oó]|me llegaron|ya lleg[oó])/i,
+  diasMonto: 7, diasMismoPedido: 5, diasCargada: 3, diasEsperando: 14 };
+const DIA_MS = 864e5;
+// "$1.580", "$1580" o "$ 790" → 1580 / 790
+const vcMonto = t => { const m = String(t || '').replace(/(\d)\.(\d{3})\b/g, '$1$2').match(/\$ ?(\d{3,6})/); return m ? +m[1] : null; };
+
+let vcCache = null, vcFirma = '';
+function ventasChat() {
+  const msgs = todosMsgs();
+  const firma = msgs.length + '|' + (S.ventas || []).map(v => v.estado + v.comprobante).join() + '|' + EMP.reduce((a, e) => a + ((e.campos || {}).vc_no || []).length, 0);
+  if (vcCache && firma === vcFirma) return vcCache;
+  const porEmp = new Map();
+  for (const m of msgs) if (m.empresa_id && m.resumen && m.fecha) { const l = porEmp.get(m.empresa_id) || []; l.push(m); porEmp.set(m.empresa_id, l); }
+  const pendientes = [], esperando = [], ahoraT = Date.now();
+  for (const [id, l] of porEmp) {
+    const e = POR_ID.get(id); if (!e) continue;
+    l.sort((a, b) => rtT(a.fecha) - rtT(b.fecha) || (+a.id || 0) - (+b.id || 0));
+    const no = ((e.campos || {}).vc_no || []).map(String), ventasE = (S.ventas || []).filter(x => x.empresa_id === id && x.estado !== 'Cancelado');
+    const cargada = (key, t) => ventasE.some(x => x.comprobante === 'chat:' + key || Math.abs(rtT(x.fecha) - t) <= VC.diasCargada * DIA_MS);
+    let ultVenta = -Infinity, ultCuenta = null;
+    l.forEach((m, i) => {
+      const d = dirEf(m), t = rtT(m.fecha);
+      if (d === 'out' && VC.cuenta.test(m.resumen)) ultCuenta = m;
+      if (d !== 'out' || !VC.confirma.test(m.resumen) || VC.todaviaNo.test(m.resumen)) return;
+      if (t - ultVenta < VC.diasMismoPedido * DIA_MS) return;   // el mismo pedido confirmado dos veces ("ya lo agendo" … "quedó agendado")
+      ultVenta = t;
+      const key = String(m.id);
+      if (no.includes(key) || cargada(key, t)) return;
+      let monto = null, montoTxt = null;
+      for (let j = i; j >= 0 && t - rtT(l[j].fecha) <= VC.diasMonto * DIA_MS; j--) {
+        if (dirEf(l[j]) !== 'out') continue;
+        const x = vcMonto(l[j].resumen); if (x) { monto = x; montoTxt = l[j].resumen; break; }
+      }
+      const pago = l.slice(0, i).some(x => dirEf(x) === 'out' && VC.cuenta.test(x.resumen)) ? 'Transferencia' : '';
+      const llego = l.slice(i + 1).some(x => dirEf(x) === 'in' && VC.llego.test(x.resumen));
+      pendientes.push({ e, key, fecha: rtDia(t), monto, montoTxt, confTxt: m.resumen, pago, llego, anuncio: !!(e.campos || {}).anuncio });
+    });
+    // esperando el comprobante: le pasamos la cuenta, después no se agendó nada y no hay una venta cargada
+    if (ultCuenta) {
+      const tc = rtT(ultCuenta.fecha);
+      if (tc > ultVenta && ahoraT - tc <= VC.diasEsperando * DIA_MS && !ventasE.some(x => rtT(x.fecha) >= tc - DIA_MS) && !bloqueada(e))
+        esperando.push({ e, fecha: ultCuenta.fecha });
+    }
+  }
+  pendientes.sort((a, b) => b.fecha.localeCompare(a.fecha));
+  esperando.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+  vcFirma = firma; vcCache = { pendientes, esperando };
+  return vcCache;
+}
+const vcSuma = l => l.reduce((a, v) => a + (v.monto || 0), 0);
+
+/* Cargar una venta en 2 toques: cuántos perfumes, el total y si ya pagó. Sin ventanas emergentes. */
+function formVentaRapida(e, o = {}) {
+  const fecha = o.fecha || hoy(), pu = precioUnidad(fecha);
+  const sugerido = u => u >= PRECIO.mayoristaDesde ? u * PRECIO.mayorista : u * pu;   // solo precios confirmados (app.js → PRECIO)
+  const uIni = o.monto && o.monto % pu === 0 ? o.monto / pu
+    : o.monto && o.monto % PRECIO.mayorista === 0 && o.monto / PRECIO.mayorista >= PRECIO.mayoristaDesde ? o.monto / PRECIO.mayorista : 1;
+  let totalTocado = !!o.monto;
+  const uni = h('input', { type: 'number', min: 1, step: 1, inputmode: 'numeric', value: uIni, 'aria-label': 'Cantidad de perfumes' });
+  const tot = h('input', { type: 'text', inputmode: 'numeric', value: o.monto || sugerido(uIni), 'aria-label': 'Total cobrado en pesos' });
+  uni.addEventListener('input', () => { if (!totalTocado) tot.value = sugerido(Math.max(1, Math.round(+uni.value) || 1)); });
+  tot.addEventListener('input', () => { totalTocado = true; });
+  const est = h('select', { 'aria-label': 'Estado de la venta' }, [['Para enviar', 'Ya pagó'], ['Falta pago', 'Falta que pague'], ['Entregado', 'Ya la recibió']]
+    .map(([v, t]) => h('option', { value: v, selected: v === (o.estado || 'Para enviar') }, t)));
+  const guardarB = h('button', { type: 'submit' }, ico('check', 18), ' Guardar venta');
+  return h('form', { class: 'venta-rapida', onsubmit: ev => {
+    ev.preventDefault();
+    const u = Math.max(1, Math.round(+uni.value) || 1), total = +String(tot.value).replace(/[^\d]/g, '');
+    if (!total) { tot.focus(); return toast('Poné el total que cobraste'); }
+    guardarB.disabled = true;
+    const costo = u * PRODUCTOS[0].cu;   // $140 por perfume (el mismo costo que usa Cotizar); la entrega no figura en el chat
+    const venta = { id: 'v' + Date.now(), empresa_id: e.id, fecha, cliente: e.nombre, telefono: e.telefono || '', direccion: e.direccion || '', ciudad: e.localidad || e.departamento || '',
+      items: [{ c: null, q: u, n: 'Perfume (venta del chat, sin elegir)' }], total, pago: o.pago || '', entrega: '', costo, ganancia: total - costo,
+      comprobante: o.key ? 'chat:' + o.key : 'chat', estado: est.value, entregado_en: est.value === 'Entregado' ? hoy() : null };
+    S.ventas.push(venta); guardar();
+    nota(e.id, 'nota', 'interno', 'Venta del chat: ' + u + (u === 1 ? ' perfume' : ' perfumes') + ' · ' + pesos(total));
+    const ahoraE = POR_ID.get(e.id) || e;   // pagada → Ganado; si falta que pague, queda en "Falta pago" (y Claudio la sigue)
+    if (COBRADA.includes(venta.estado)) { if (ahoraE.etapa !== 'Ganado') moverEtapa(ahoraE, 'Ganado'); }
+    else if (ahoraE.etapa !== 'Falta pago') moverEtapa(ahoraE, 'Falta pago');
+    toast('Venta guardada: ' + pesos(total));
+    if (o.alGuardar) o.alGuardar(venta); else ruta();
+  } }, h('label', {}, 'Perfumes', uni), h('label', {}, 'Total $', tot), h('label', {}, 'Estado', est), guardarB);
+}
+
+// lo que se le dijo en el chat, para prellenar la venta desde la conversación
+function ventaSugerida(e) {
+  const v = ventasChat().pendientes.find(x => x.e.id === e.id);
+  if (v) return { monto: v.monto, fecha: v.fecha, key: v.key, estado: v.llego ? 'Entregado' : 'Para enviar', pago: v.pago };
+  const l = todosMsgs().filter(m => m.empresa_id === e.id && m.resumen && dirEf(m) === 'out' && Date.now() - rtT(m.fecha) <= VC.diasMonto * DIA_MS)
+    .sort((a, b) => rtT(b.fecha) - rtT(a.fecha));
+  const conMonto = l.find(m => vcMonto(m.resumen));
+  return { monto: conMonto ? vcMonto(conMonto.resumen) : null, estado: 'Falta pago', pago: l.some(m => VC.cuenta.test(m.resumen)) ? 'Transferencia' : '' };
+}
+
+function filaVentaChat(v, enConversacion) {
+  const zona = h('div');
+  const cita = (v.montoTxt ? '“' + v.montoTxt.slice(0, 60) + '” → ' : '') + '“' + v.confTxt.slice(0, 60) + '”';
+  return h('div', { class: 'vc-fila' },
+    h('div', { class: 'row' }, enConversacion ? h('b', { class: 'sp' }, 'Parece una venta cerrada') : h('a', { class: 'sp', href: '#/hilo/' + v.e.id }, h('b', {}, v.e.nombre)),
+      h('b', {}, v.monto ? pesos(v.monto) : 'sin monto')),
+    h('small', {}, [fmtF(v.fecha), v.anuncio && 'vino por un anuncio', v.llego && 'ya le llegó'].filter(Boolean).join(' · ')),
+    h('small', { class: 'cita' }, cita),
+    h('div', { class: 'row rt-acciones' },
+      h('button', { type: 'button', onclick: () => zona.replaceChildren(formVentaRapida(v.e, { monto: v.monto, fecha: v.fecha, key: v.key, estado: v.llego ? 'Entregado' : 'Para enviar', pago: v.pago })) }, ico('check', 16), ' Cargar'),
+      h('button', { class: 'sec', type: 'button', onclick: () => {
+        cambiar(v.e.id, { campos: { ...(v.e.campos || {}), vc_no: [...((v.e.campos || {}).vc_no || []), v.key] } }, ['vc_no']);
+        toast('Listo: no se cuenta como venta'); ruta();
+      } }, 'No fue venta')),
+    zona);
+}
+
+// Ventas → arriba: las cerradas en los chats que faltan cargar y a quién le falta mandar el comprobante
+function bloqueVentasChat(app) {
+  const { pendientes, esperando } = ventasChat();
+  if (!pendientes.length && !esperando.length) return;
+  const caja = h('section', { class: 'card vc-caja', 'aria-label': 'Ventas cerradas en los chats' });
+  if (pendientes.length) caja.append(
+    h('div', { class: 'row' }, h('h3', { class: 'sp' }, 'Cerradas en los chats, sin cargar'), h('b', {}, pendientes.length + (vcSuma(pendientes) ? ' · ' + pesos(vcSuma(pendientes)) : ''))),
+    h('small', { class: 'intro' }, 'El CRM las encontró solo: en el chat se le pasó la cuenta, mandó el comprobante y se le dijo "quedó agendado". Ya cuentan en los números. Con "Cargar" quedan guardadas.'),
+    ...pendientes.map(v => filaVentaChat(v)));
+  if (esperando.length) caja.append(h('h3', {}, 'Esperando el comprobante (' + esperando.length + ')'),
+    h('small', {}, 'Les pasaste la cuenta y todavía no se agendó.'),
+    ...esperando.map(x => h('a', { class: 'card item', href: '#/hilo/' + x.e.id }, h('b', {}, x.e.nombre), h('small', {}, 'Le pasaste la cuenta ' + hace(x.fecha)))));
+  app.append(caja);
+}
+
+// Conversación → si el chat ya parece una venta cerrada, se ofrece cargarla ahí mismo
+function avisoVentaChat(e) {
+  const v = ventasChat().pendientes.find(x => x.e.id === e.id);
+  return v ? h('div', { class: 'card vc-caja' }, filaVentaChat(v, true)) : null;
+}
