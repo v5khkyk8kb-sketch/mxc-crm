@@ -256,6 +256,20 @@ function registrarEnvio(e, canal, texto, key) {
 const COLOR_P = ['bad', 'warn', 'pri', 'mut'], NOM_P = ['P0 Crítico', 'P1 Alto', 'P2 Medio', 'P3 Bajo'];
 const chipP = p => h('span', { class: 'chip p' + p }, NOM_P[p]);
 const hace = f => { if (!f) return ''; const d = dias(f); return d <= 0 ? 'hoy' : d === 1 ? 'ayer' : 'hace ' + d + ' d'; };
+// la hora de cada mensaje (11/12, pedido de Joaquín): hoy "14:32", ayer "ayer 14:32", antes "09/12 14:32".
+// Los mensajes ya vienen en hora de Uruguay (el webhook los guarda así) y se leen tal cual. Si una fecha trae zona horaria
+// (por ejemplo, la de un mail sin asignar), primero se pasa a la hora local.
+const fechaMsgLocal = f => {
+  const s = String(f || ''); if (!/(Z|[+-]\d{2}:?\d{2})$/.test(s)) return s.replace('T', ' ');
+  const d = new Date(s); if (isNaN(d)) return s;
+  const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+const cuando = (f, conHoy) => {
+  const s = fechaMsgLocal(f); if (!s) return '';
+  const d = dias(s), m = s.match(/ (\d{2}):(\d{2})/), hh = m ? m[1] + ':' + m[2] : '';
+  const dia = d <= 0 ? (conHoy || !hh ? 'hoy' : '') : d === 1 ? 'ayer' : s.slice(8, 10) + '/' + s.slice(5, 7) + (s.slice(0, 4) === hoy().slice(0, 4) ? '' : '/' + s.slice(2, 4));
+  return [dia, hh].filter(Boolean).join(' ');
+};
 
 
 /* ---------- esfera de Claudio: núcleo flotando con hilos de luz hacia cada cliente que espera ---------- */
@@ -577,7 +591,7 @@ function tarjetaAviso(a) {
   const ia = e ? botonIA(e, ta) : { boton: null, info: h('div') };
   const prio = h('select', { onchange: ev => { CL().prio[a.key] = +ev.target.value; claudioGuardar(a.key); toast('Prioridad corregida'); ruta(); } }, NOM_P.map((x, i) => h('option', { value: i, selected: i === a.p }, 'Prioridad: ' + x)));
   return h('div', { class: 'card aviso p' + a.p, id: idAviso(a) },
-    h('div', { class: 'row' }, chipP(a.p), a.corregida && h('span', { class: 'chip' }, 'corregida'), h('small', { class: 'sp' }, `${a.tipo}${a.canal && CANALES[a.canal] ? ' · ' + CANALES[a.canal][0] : ''} · ${hace(a.fecha)}`)),
+    h('div', { class: 'row' }, chipP(a.p), a.corregida && h('span', { class: 'chip' }, 'corregida'), h('small', { class: 'sp' }, `${a.tipo}${a.canal && CANALES[a.canal] ? ' · ' + CANALES[a.canal][0] : ''} · ${cuando(a.fecha, true)}`)),
     e ? h('a', { class: 'item', href: '#/hilo/' + e.id }, h('b', {}, e.nombre)) : h('b', {}, a.texto), e && h('small', {}, [e.etapa, e.rubro, lugar(e)].filter(Boolean).join(' · ')),
     h('p', { class: 'razon' }, ico('sparkles', 18), h('span', {}, a.razon)), a.texto && a.tipo !== 'Seguimiento' && a.tipo !== 'Cerrar' && !(a.razon || '').includes(a.texto.slice(0, 60)) && h('small', { class: 'cita' }, '“' + a.texto.slice(0, 160) + '”'),
     e && !blq && (ta._etiqueta = 'Borrador de ' + CL().nombre + ' (editalo):', bloqueEnvio(e, ta, a.canal, a.key, ia)),
@@ -633,7 +647,7 @@ function listaHilos(sel) {
     if (!l.length) lista.append(vacio(bandQ || bandSolo || bandCanal !== 'todos' ? 'Sin conversaciones con este filtro.' : 'Todavía no hay conversaciones.', 'inbox', (bandQ || bandSolo || bandCanal !== 'todos') && h('button', { class: 'sec', onclick: () => { bandCanal = 'todos'; bandQ = ''; bandSolo = false; bandPag = 1; ruta(); } }, 'Ver todas')));
     const iSel = l.findIndex(x => x.e.id === sel); if (iSel >= bandPag * POR_PAG) bandPag = Math.ceil((iSel + 1) / POR_PAG);   // la abierta siempre visible (j/k)
     l.slice(0, bandPag * POR_PAG).forEach(x => lista.append(h('a', { class: 'card item hilo' + (sel === x.e.id ? ' sel' : ''), href: '#/hilo/' + x.e.id },
-      h('div', { class: 'row' }, h('b', { class: 'sp' }, x.e.nombre), h('small', {}, hace(x.ult.fecha)), x.ultDir === 'in' && atendible(x.e) && h('span', { class: 'punto', role: 'img', 'aria-label': 'Sin responder' })),
+      h('div', { class: 'row' }, h('b', { class: 'sp' }, x.e.nombre), h('small', { class: 'hora-msg' }, cuando(x.ult.fecha)), x.ultDir === 'in' && atendible(x.e) && h('span', { class: 'punto', role: 'img', 'aria-label': 'Sin responder' })),
       h('small', {}, x.canales.map(icCanal), ' ' + (x.ult.resumen || '').slice(0, 70)))));
     if (l.length > bandPag * POR_PAG) lista.append(h('button', { class: 'sec', style: 'width:100%', onclick: () => { bandPag++; pintar(); } }, `Ver más (${l.length - bandPag * POR_PAG} restantes)`));
   }
@@ -646,7 +660,7 @@ function vBandeja(app) {
   app.append(h('small', { class: 'directo intro' }, 'En vivo: los mensajes nuevos de WhatsApp, Instagram y Facebook aparecen solos. TikTok se anota a mano.'));
   app.append(listaHilos());
 }
-const burbuja = m => { const d = dirEf(m); return h('div', { class: 'burbuja ' + d }, h('small', {}, [fmtF(m.fecha), (CANALES[m.canal] || [m.canal])[0], infer(m) ? 'recibido (inferido)' : d === 'in' ? 'recibido' : d === 'int' ? 'nota' : 'enviado'].filter(Boolean).join(' · ')), h('div', {}, m.resumen || '')); };
+const burbuja = m => { const d = dirEf(m); return h('div', { class: 'burbuja ' + d }, h('small', {}, [cuando(m.fecha, true), (CANALES[m.canal] || [m.canal])[0], infer(m) ? 'recibido (inferido)' : d === 'in' ? 'recibido' : d === 'int' ? 'nota' : 'enviado'].filter(Boolean).join(' · ')), h('div', {}, m.resumen || '')); };
 // respuestas rápidas fijas: las guardadas de Instagram que aprobó Joaquín (ventas/respuestas-guardadas.md, 7/12/2026). Cortas a propósito.
 const PLANTILLAS = {
   'Hola': 'Buenas! 😊 Qué fragancia te interesaba?',
@@ -710,7 +724,7 @@ function vSinAsignar(app) {
       EMP.filter(e => (e.nombre + ' ' + (e.instagram || '') + ' ' + (e.email || '')).toLowerCase().includes(t)).slice(0, 5)
         .forEach(e => res.append(h('button', { class: 'sec', style: 'width:100%;justify-content:flex-start;margin-top:6px', onclick: async ev => { const b = ev.currentTarget; if (b.disabled) return; b.disabled = true; try { await asignarMail(f, e); } finally { b.disabled = false; } } }, e.nombre + ' · ' + e.etapa)));
     });
-    app.append(h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', { class: 'sp' }, f.contraparte), h('small', {}, (f.direccion === 'in' ? 'recibido' : 'enviado') + ' · ' + fmtF(f.fecha))),
+    app.append(h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', { class: 'sp' }, f.contraparte), h('small', {}, (f.direccion === 'in' ? 'recibido' : 'enviado') + ' · ' + cuando(f.fecha, true))),
       h('small', {}, (f.asunto || '') + (f.resumen ? ' — ' + f.resumen.slice(0, 120) : '')), q, res,
       h('button', { class: 'bad', style: 'margin-top:8px', onclick: () => descartarMail(f) }, 'Descartar')));
   });
@@ -748,7 +762,7 @@ function vMails(app, arg) {
   const hayBuzon = Array.isArray(S.sinAsignar), nSin = hayBuzon ? S.sinAsignar.length : 0;
   app.append(h('div', { class: 'row' }, [['enviados', 'Enviados'], ['respuestas', 'Respuestas'], ['sinrespuesta', 'Sin respuesta']].concat(hayBuzon ? [['sinasignar', 'Sin asignar' + (nSin ? ' (' + nSin + ')' : '')]] : []).map(([k, n]) => h('a', { class: 'btn ' + (tab === k ? '' : 'sec'), href: '#/mails/' + k }, n))));
   if (tab === 'sinasignar' && hayBuzon) return vSinAsignar(app);
-  const fila = (m, nota) => { const e = POR_ID.get(m.empresa_id); return h('a', { class: 'card item', href: '#/hilo/' + e.id }, h('b', {}, e.nombre), h('small', {}, [fmtF(m.fecha), e.email, nota || m.resumen].filter(Boolean).join(' · '))); };
+  const fila = (m, nota) => { const e = POR_ID.get(m.empresa_id); return h('a', { class: 'card item', href: '#/hilo/' + e.id }, h('b', {}, e.nombre), h('small', {}, [cuando(m.fecha, true), e.email, nota || m.resumen].filter(Boolean).join(' · '))); };
   const lista = tab === 'respuestas' ? recib.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '')).map(m => fila(m))
     : tab === 'sinrespuesta' ? sinResp.map(i => { const m = enviados.filter(x => x.empresa_id === i).sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''))[0]; return fila(m, 'sin respuesta ' + hace(m.fecha)); })
     : enviados.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '')).map(m => fila(m));
