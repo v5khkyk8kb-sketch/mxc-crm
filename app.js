@@ -166,6 +166,9 @@ async function traerTodo(tabla, cols = '*', orden = 'id') {
   for (const r of resto) { if (r.error) throw new Error(tabla + ': ' + r.error.message); out.push(...r.data); }
   const vistos = new Set(); return out.filter(x => { const k = x[orden]; if (k == null) return true; if (vistos.has(k)) return false; vistos.add(k); return true; });   // por si entró una fila entre páginas
 }
+// mensajes con la foto (conexión 35, 11/12). Si la columna todavía no existe en la base, se traen sin ella y la app sigue andando
+const COLS_MSG = 'id,empresa_id,canal,direccion,fecha,resumen,externo_id';
+const traerMensajes = () => traerTodo('mensajes', COLS_MSG + ',adjunto').catch(err => { if (/adjunto/.test(err.message)) return traerTodo('mensajes', COLS_MSG); throw err; });
 const sinNulos = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== false && !(Array.isArray(v) && !v.length)));
 /* Estado de Claudio: la base manda; lo que ya tenías guardado solo en este navegador se sube una vez. */
 function claudioDesdeBase(filas, config, local) {
@@ -192,7 +195,7 @@ async function cargarDesdeBase() {
   $('#app').replaceChildren(esqueleto(4));
   const [empresas, tareas, mensajes, cotizaciones, ventas, config, claudioFilas, sinAsignar] = await Promise.all([
     traerTodo('empresas', EMP_COLS),
-    traerTodo('tareas'), traerTodo('mensajes', 'id,empresa_id,canal,direccion,fecha,resumen,externo_id'), traerTodo('cotizaciones'), traerTodo('ventas'), traerTodo('config', '*', 'clave'), traerTodo('claudio_estado', '*', 'clave').catch(() => null), traerTodo('mensajes_sin_asignar', '*', 'id').then(l => l.filter(x => !x.descartado)).catch(() => null)]);
+    traerTodo('tareas'), traerMensajes(), traerTodo('cotizaciones'), traerTodo('ventas'), traerTodo('config', '*', 'clave'), traerTodo('claudio_estado', '*', 'clave').catch(() => null), traerTodo('mensajes_sin_asignar', '*', 'id').then(l => l.filter(x => !x.descartado)).catch(() => null)]);
   const fecha = v => v && String(v).replace('T', ' ').slice(0, 16);
   seed = { empresas: empresas.map(e => sinNulos({ ...e, primer_contacto: fecha(e.primer_contacto), ultimo_contacto: fecha(e.ultimo_contacto) })), mensajes: [], tareas: [], etapas: [],
     informe: '' };
@@ -385,6 +388,7 @@ function vHoy(app) {
     kpi(resp.length, 'esperan tu respuesta', resp.length ? 'warn' : '', '#/bandeja'), kpi(nPend, 'consultaron precio o arman pedido', '', '#/pipeline'),
     kpi(vHoyL.length + vcHoy.length ? pesos(totHoy) : '0', vcHoy.length ? 'ventas de hoy (con las de los chats)' : 'ventas de hoy', '', '#/ventas'), kpi(faltaPago, 'ventas con falta de pago', faltaPago ? 'bad' : '', '#/ventas/falta'), kpi(paraEnviar, 'pagadas para enviar', paraEnviar ? 'warn' : '', '#/ventas/enviar')));
   if (window.franjaClaudio) app.append(franjaClaudio());
+  if (typeof avisoSinStock === 'function') avisoSinStock(app);   // preguntan por perfumes que no hay
   app.append(h('h2', {}, 'Vencidos'), ...(venc.length ? venc.map(x => tareaFila(x)) : [vacio('Nada vencido', 'check')]));
   app.append(h('h2', {}, 'Hoy'), ...(deHoy.length ? deHoy.map(x => tareaFila(x)) : [vacio('Nada para hoy', 'calendar')]));
   if (typeof bloqueEnvios === 'function') { const b = bloqueEnvios(); if (b) app.append(b); }
@@ -950,7 +954,7 @@ async function refrescarMensajes() {
   if (refrescando) { repetir = true; return; }
   refrescando = true;
   try {
-    const [msgs, sinAsignar] = await Promise.all([traerTodo('mensajes', 'id,empresa_id,canal,direccion,fecha,resumen,externo_id'), traerTodo('mensajes_sin_asignar', '*', 'id').then(l => l.filter(x => !x.descartado)).catch(() => null)]);
+    const [msgs, sinAsignar] = await Promise.all([traerMensajes(), traerTodo('mensajes_sin_asignar', '*', 'id').then(l => l.filter(x => !x.descartado)).catch(() => null)]);
     const conocidos = new Set(S.mensajes.map(m => String(m.id)));
     const nuevos = msgs.filter(m => !conocidos.has(String(m.id)));
     if (nuevos.some(m => m.empresa_id && !POR_ID.has(m.empresa_id))) {      // llegó alguien que todavía no estaba en la lista

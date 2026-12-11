@@ -187,9 +187,60 @@ function borrador(a) {
     return hola + ' Pudieron ver ' + cosa + '? Cualquier duda me escriben 🙌';
   }
   if (a.tipo === 'Tarea vencida') return 'Buenas! Cómo va? Te escribo para retomar lo que hablamos 🙌';
+  // si escribió algo concreto, el borrador contesta eso con una respuesta guardada aprobada (nunca en un reclamo, que lo ve una persona)
+  if (a.tipo === 'Respondió' && a.p !== 0) { const r = respuestaPara(a.texto, rev); if (r) return r; }
   if (a.p === 3) return 'Gracias! Cualquier cosa me escribís 🙌';
   if (rev) return 'Por mayor salen ' + pesos(PRECIO.mayorista) + ' cada uno desde ' + PRECIO.mayoristaDesde + ', mezclando las fragancias que quieras 📦 Para revender o para regalos?';   // /mayor (aprobada)
   return 'Buenas! 😊 Qué fragancia te interesaba?';
+}
+/* Qué respuesta guardada le corresponde a lo que escribió el cliente (11/12). Solo textos aprobados (PLANTILLAS, de
+   ventas/respuestas-guardadas.md): no se inventa precio ni plazo. Es un borrador: se manda solo si vos lo tocás. */
+function respuestaPara(t, rev) {
+  t = String(t || ''); if (!t) return null;
+  if (/(me lleg[oó]|me llegaron|ya lleg[oó]|lleg[oó] (bien|perfecto|todo))/i.test(t)) return PLANTILLAS['Gracias'];   // le llegó: gracias + reseña en Google Maps
+  if (rev || /(por mayor|mayorista|revend|para (mi|el|nuestro) local)/i.test(t)) return PLANTILLAS['Por mayor'];
+  if (/(original|imitaci|r[eé]plica|truch)/i.test(t)) return PLANTILLAS['Originales?'];
+  if (/(cu[aá]nto dura|duraci[oó]n|dura (mucho|bastante|todo))/i.test(t)) return PLANTILLAS['Duración'];
+  if (/garant[ií]a/i.test(t)) return PLANTILLAS['Garantía'];
+  if (/(retir|tienen local|d[oó]nde (est[aá]n|quedan))/i.test(t)) return PLANTILLAS['Retiro'];
+  if (/(c[oó]mo (pago|se paga|te pago)|formas? de pago|aceptan|tarjeta|mercado ?pago|abitab|redpagos)/i.test(t)) return PLANTILLAS['Pago'];
+  if (/(precio|cu[aá]nto (sale|salen|cuesta|cuestan|est[aá]|vale)|valor|\$)/i.test(t)) return PLANTILLAS['Precio'];
+  if (/(env[ií]o|env[ií]an|me llega|llegan a|delivery)/i.test(t))
+    return /(interior|salto|paysand|rivera|colonia|tacuaremb|durazno|florida|minas|treinta y tres|rocha|artigas|melo|mercedes|fray bentos|san jos[eé]|young|carmelo)/i.test(t) ? PLANTILLAS['Interior'] : PLANTILLAS['Envío'];
+  if (/(lo quiero|los quiero|me lo llevo|me los llevo|quiero (uno|dos|el|la|los|1|2))/i.test(t)) return PLANTILLAS['Cerrar'];
+  return null;
+}
+/* De qué perfume habla el cliente y cuánto stock hay (11/12): el stock es el de la planilla, que se lee cada 30 min */
+const PERF_RX = [['MXC-INV', /invictus/i], ['MXC-PHA', /phantom/i], ['MXC-SAU', /sauvage/i], ['MXC-POL', /polo\s*blue/i], ['MXC-OLY', /olymp[eé]a/i],
+  ['MXC-MYW', /my\s*way/i], ['MXC-LVB', /vie\s*est\s*belle/i], ['MXC-212', /212\s*(vip|ros[eé])|\b(el|del|un|uno)\s+212\b/i]];
+const perfumesDe = msgs => { const s = new Set(); for (const m of msgs) for (const [c, rx] of PERF_RX) if (rx.test(m.resumen || '')) s.add(c); return [...s]; };
+const nomPerf = c => (PROD[c] ? PROD[c].n : c).replace(/^MXC /, '');
+function stockChat(hl) {
+  const cods = hl ? perfumesDe(hl.msgs.filter(m => dirEf(m) === 'in' && Date.now() - rtT(m.fecha) <= 14 * 864e5)).slice(0, 3) : [];
+  if (!cods.length) return null;
+  const caja = h('small', { class: 'stock-chat' });
+  const pintar = () => caja.replaceChildren('Pregunta por ', ...cods.flatMap((c, i) => {
+    const st = typeof STOCK !== 'undefined' && STOCK ? STOCK[c] : null, n = st && st.stock != null ? +st.stock : null;
+    return [i ? ' · ' : '', h('b', { class: n == null ? '' : n <= 0 ? 'sin' : n <= (+st.stock_min || 0) ? 'poco' : '' }, nomPerf(c) + (n == null ? '' : n <= 0 ? ': sin stock' : ': quedan ' + n))];
+  }));
+  pintar();
+  if (typeof STOCK !== 'undefined' && !STOCK && typeof cargarStock === 'function') cargarStock().then(pintar).catch(() => {});
+  return caja;
+}
+// Hoy: si en la semana preguntaron por perfumes que no hay, avisarlo (para reponer o sacar el anuncio de ese perfume)
+function avisoSinStock(app) {
+  const desde = Date.now() - 7 * 864e5, por = new Map();
+  for (const m of todosMsgs()) if (m.empresa_id && dirEf(m) === 'in' && rtT(m.fecha) >= desde)
+    for (const [c, rx] of PERF_RX) if (rx.test(m.resumen || '')) { if (!por.has(c)) por.set(c, new Set()); por.get(c).add(m.empresa_id); }
+  if (!por.size) return;
+  const caja = h('div'); app.append(caja);
+  const pintar = () => {
+    const l = [...por].map(([c, s]) => ({ c, n: s.size, st: STOCK && STOCK[c] ? STOCK[c].stock : null })).filter(x => x.st != null && +x.st <= 0).sort((a, b) => b.n - a.n);
+    caja.replaceChildren(l.length ? h('div', { class: 'banner bad' }, ico('ban', 20), h('div', {}, h('b', {}, 'Preguntan por perfumes sin stock'),
+      h('div', {}, l.map(x => nomPerf(x.c) + ': ' + x.n + (x.n === 1 ? ' persona' : ' personas')).join(' · ') + ' en los últimos 7 días. Reponer, o pasar la plata de ese anuncio a uno que haya.'))) : '');
+  };
+  if (typeof STOCK === 'undefined' || typeof cargarStock !== 'function') return;
+  if (STOCK) pintar(); else cargarStock().then(pintar).catch(() => {});
 }
 function canalPara(e, pref) {
   if (pref && ['whatsapp', 'instagram', 'mail', 'mercadolibre', 'facebook'].includes(pref)) return pref;
@@ -688,7 +739,7 @@ function listaHilos(sel) {
           espera && (n > 1 ? h('span', { class: 'punto num', role: 'img', 'aria-label': n + ' mensajes sin responder' }, n > 9 ? '9+' : String(n)) : h('span', { class: 'punto', role: 'img', 'aria-label': 'Sin responder' }))),
         h('small', {}, x.canales.map(icCanal), ' ',
           hv != null && hv > 0 && hv <= 6 && h('span', { class: 'chip warn', title: 'Pasadas las 24 h ya no se le puede contestar desde el CRM' }, 'quedan ' + Math.max(1, Math.round(hv)) + ' h'), hv != null && hv > 0 && hv <= 6 ? ' ' : null,
-          dirEf(x.ult) === 'out' ? h('span', { class: 'de-vos' }, 'Vos: ') : null, (x.ult.resumen || '').slice(0, 70))));
+          dirEf(x.ult) === 'out' ? h('span', { class: 'de-vos' }, 'Vos: ') : null, textoMsg(x.ult.resumen).slice(0, 70))));
     });
     if (l.length > bandPag * POR_PAG) lista.append(h('button', { class: 'sec', style: 'width:100%', onclick: () => { bandPag++; pintar(); } }, `Ver más (${l.length - bandPag * POR_PAG} restantes)`));
   }
@@ -702,8 +753,34 @@ function vBandeja(app) {
   app.append(h('small', { class: 'directo intro' }, 'En vivo: los mensajes nuevos de WhatsApp, Instagram y Facebook aparecen solos. TikTok se anota a mano.'));
   app.append(listaHilos());
 }
+/* Fotos y adjuntos del chat (11/12, "que se puedan ver las fotos que me mandan"). La foto se guarda privada en el bucket
+   "chat" (conexión 35) y se ve con un link firmado que dura 1 h. Tocarla la agranda dentro del CRM: no abre otra app ni pestaña. */
+const SOLO_ADJ = /^\[[a-z_]+\]$/;
+const NOMBRE_ADJ = { image: 'Foto', photo: 'Foto', animated_image: 'GIF', video: 'Video', audio: 'Audio', file: 'Archivo', share: 'Publicación compartida', ig_reel: 'Reel', reel: 'Reel',
+  story_mention: 'Te mencionó en una historia', story_reply: 'Respondió tu historia', template: 'Plantilla', sticker: 'Sticker', like_heart: 'Me gusta', fallback: 'Adjunto', adjunto: 'Adjunto' };
+const textoMsg = t => { const m = SOLO_ADJ.exec(String(t || '').trim()); return m ? (NOMBRE_ADJ[m[0].slice(1, -1)] || 'Adjunto') : (t || ''); };
+const FOTO_URL = new Map();   // camino → { url, vence }
+function fotoChat(camino) {
+  const img = h('img', { alt: 'Foto que mandaron por el chat', loading: 'lazy', decoding: 'async' });
+  const caja = h('button', { type: 'button', class: 'foto-chat', 'aria-label': 'Ver la foto en grande', onclick: () => img.src && verFoto(img.src) }, img);
+  const c = FOTO_URL.get(camino);
+  if (c && c.vence > Date.now()) img.src = c.url;
+  else if (db) db.storage.from('chat').createSignedUrl(camino, 3600).then(({ data, error }) => {
+    if (error || !data) { caja.replaceChildren(h('small', {}, 'Foto (no se pudo cargar)')); return; }
+    FOTO_URL.set(camino, { url: data.signedUrl, vence: Date.now() + 50 * 6e4 }); img.src = data.signedUrl;
+  }, () => caja.replaceChildren(h('small', {}, 'Foto (no se pudo cargar)')));
+  return caja;
+}
+function verFoto(url) {
+  const cerrar = () => { capa.remove(); document.removeEventListener('keydown', esc); };
+  const esc = ev => { if (ev.key === 'Escape') cerrar(); };
+  const capa = h('div', { class: 'visor-foto', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Foto en grande', onclick: cerrar },
+    h('img', { src: url, alt: 'Foto que mandaron por el chat' }),
+    h('button', { type: 'button', class: 'visor-cerrar', 'aria-label': 'Cerrar la foto', onclick: cerrar }, ico('x', 24)));
+  document.body.append(capa); document.addEventListener('keydown', esc); capa.querySelector('.visor-cerrar').focus();
+}
 // soloHora: dentro de la conversación el día ya lo dice el separador ("Hoy", "Ayer"), así que cada mensaje lleva solo la hora
-const burbuja = (m, soloHora) => { const d = dirEf(m); return h('div', { class: 'burbuja ' + d }, h('small', {}, [soloHora === true ? horaDe(m.fecha) : cuando(m.fecha, true), (CANALES[m.canal] || [m.canal])[0], infer(m) ? 'recibido (inferido)' : d === 'in' ? 'recibido' : d === 'int' ? 'nota' : 'enviado'].filter(Boolean).join(' · ')), h('div', {}, m.resumen || '')); };
+const burbuja = (m, soloHora) => { const d = dirEf(m); return h('div', { class: 'burbuja ' + d }, h('small', {}, [soloHora === true ? horaDe(m.fecha) : cuando(m.fecha, true), (CANALES[m.canal] || [m.canal])[0], infer(m) ? 'recibido (inferido)' : d === 'in' ? 'recibido' : d === 'int' ? 'nota' : 'enviado'].filter(Boolean).join(' · ')), m.adjunto ? fotoChat(m.adjunto) : null, m.adjunto && SOLO_ADJ.test((m.resumen || '').trim()) ? null : h('div', {}, textoMsg(m.resumen))); };
 // respuestas rápidas fijas: las guardadas de Instagram que aprobó Joaquín (ventas/respuestas-guardadas.md, 7/12/2026). Cortas a propósito.
 const PLANTILLAS = {
   'Hola': 'Buenas! 😊 Qué fragancia te interesaba?',
@@ -743,7 +820,8 @@ function datosHilo(e, hl) {
   const ventana = hv == null ? null : hv > 0
     ? h('small', { class: 'ventana' + (hv <= 6 ? ' warn' : '') }, 'Quedan ' + Math.max(1, Math.round(hv)) + ' h para contestarle desde acá por ' + canal)
     : h('small', { class: 'ventana warn' }, hl.ult.canal === 'whatsapp' ? 'Pasaron 24 h: por WhatsApp solo se le puede mandar una plantilla' : 'Pasaron 24 h: desde acá ya no se le puede escribir por ' + canal);
-  return partes.length || ventana ? h('div', { class: 'hilo-datos' }, partes.length ? h('small', {}, partes.flatMap((p, i) => i ? [' · ', p] : [p])) : null, ventana) : null;
+  const stock = stockChat(hl);   // de qué perfume habla y cuánto hay
+  return partes.length || ventana || stock ? h('div', { class: 'hilo-datos' }, partes.length ? h('small', {}, partes.flatMap((p, i) => i ? [' · ', p] : [p])) : null, stock, ventana) : null;
 }
 function vHilo(app, id) {
   const e = POR_ID.get(+id); if (!e) return app.append(vacio('No encontré la conversación.', 'message', irA('#/bandeja', 'Volver a la Bandeja', false)));

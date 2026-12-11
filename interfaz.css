@@ -156,3 +156,14 @@ tr.stock-pl td{padding-top:0;border-top:0}
 button,.btn,a,summary,label,select{touch-action:manipulation}                     /* sin zoom por doble toque en los controles */
 /* @usuario y teléfono de la conversación: se copian con un toque */
 .hilo-datos .copiable{display:inline;min-height:0;min-width:0;padding:0;margin:0;border:0;border-radius:0;background:none;box-shadow:none;color:inherit;font:inherit;letter-spacing:0;text-transform:none;text-decoration:underline dotted;text-underline-offset:3px;cursor:copy;-webkit-user-select:text;user-select:text}
+/* de qué perfume pregunta el cliente y cuánto stock hay (conversación) */
+.hilo-datos .stock-chat{margin-top:2px}
+.stock-chat b.sin{color:var(--bad)}
+.stock-chat b.poco{color:var(--warn)}
+
+/* Fotos del chat (11/12): se ven en el mensaje y un toque las agranda, dentro del CRM */
+.burbuja .foto-chat{display:block;padding:0;margin:4px 0 2px;border:0;border-radius:10px;background:none;box-shadow:none;min-height:0;min-width:0;max-width:100%;overflow:hidden;cursor:zoom-in}
+.burbuja .foto-chat img{display:block;max-width:100%;max-height:260px;min-width:120px;min-height:90px;border-radius:10px;object-fit:cover;background:rgba(255,255,255,.06)}
+.visor-foto{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.92);padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.visor-foto img{max-width:100vw;max-height:100%;object-fit:contain}
+.visor-foto .visor-cerrar{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.18);box-shadow:none;color:#fff}
