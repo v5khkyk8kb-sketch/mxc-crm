@@ -270,6 +270,25 @@ const cuando = (f, conHoy) => {
   const dia = d <= 0 ? (conHoy || !hh ? 'hoy' : '') : d === 1 ? 'ayer' : s.slice(8, 10) + '/' + s.slice(5, 7) + (s.slice(0, 4) === hoy().slice(0, 4) ? '' : '/' + s.slice(2, 4));
   return [dia, hh].filter(Boolean).join(' ');
 };
+const horaDe = f => (fechaMsgLocal(f).match(/ (\d{2}:\d{2})/) || [])[1] || '';
+/* Detalles de la Bandeja y la conversación (11/12, pedido de Joaquín: "agregá todo ese tipo de detalles") */
+const DIAS_SEM = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+// separador de la conversación: "Hoy", "Ayer", "Martes 9/12" (esta semana) o "28/11"
+const etiquetaDia = k => {
+  const d = dias(k), dm = +k.slice(8, 10) + '/' + +k.slice(5, 7);
+  if (d <= 0) return 'Hoy'; if (d === 1) return 'Ayer';
+  return d < 7 ? DIAS_SEM[new Date(k + 'T12:00:00').getDay()].replace(/^./, c => c.toUpperCase()) + ' ' + dm : dm + (k.slice(0, 4) === hoy().slice(0, 4) ? '' : '/' + k.slice(0, 4));
+};
+// horas que quedan para contestarle libre desde el CRM (ventana de 24 h de WhatsApp, Instagram y Facebook). null: no aplica
+const horasVentana = hl => {
+  const u = hl && hl.ult; if (!u || hl.ultDir !== 'in' || !['whatsapp', 'instagram', 'facebook'].includes(u.canal) || !u.fecha) return null;
+  return 24 - (Date.now() - Date.parse(String(u.fecha).replace(' ', 'T') + (String(u.fecha).length <= 16 ? ':00' : '') + '-03:00')) / 36e5;   // igual que en avisos()
+};
+// mensajes seguidos del cliente que todavía no tienen respuesta (el número verde de WhatsApp)
+const sinLeer = hl => { let n = 0; for (const m of hl.msgs) { if (m.canal === 'nota' || dirEf(m) === 'int') continue; if (dirEf(m) !== 'in') break; n++; } return n; };
+// último mensaje de un contacto, sin recorrer todos los mensajes por cada tarjeta
+let ULT_CACHE = null;
+const ultimoHilo = id => { const l = hilos(); if (!ULT_CACHE || ULT_CACHE.l !== l) ULT_CACHE = { l, m: new Map(l.map(x => [x.e.id, x])) }; return ULT_CACHE.m.get(id) || null; };
 
 
 /* ---------- esfera de Claudio: núcleo flotando con hilos de luz hacia cada cliente que espera ---------- */
@@ -646,9 +665,17 @@ function listaHilos(sel) {
     lista.replaceChildren();
     if (!l.length) lista.append(vacio(bandQ || bandSolo || bandCanal !== 'todos' ? 'Sin conversaciones con este filtro.' : 'Todavía no hay conversaciones.', 'inbox', (bandQ || bandSolo || bandCanal !== 'todos') && h('button', { class: 'sec', onclick: () => { bandCanal = 'todos'; bandQ = ''; bandSolo = false; bandPag = 1; ruta(); } }, 'Ver todas')));
     const iSel = l.findIndex(x => x.e.id === sel); if (iSel >= bandPag * POR_PAG) bandPag = Math.ceil((iSel + 1) / POR_PAG);   // la abierta siempre visible (j/k)
-    l.slice(0, bandPag * POR_PAG).forEach(x => lista.append(h('a', { class: 'card item hilo' + (sel === x.e.id ? ' sel' : ''), href: '#/hilo/' + x.e.id },
-      h('div', { class: 'row' }, h('b', { class: 'sp' }, x.e.nombre), h('small', { class: 'hora-msg' }, cuando(x.ult.fecha)), x.ultDir === 'in' && atendible(x.e) && h('span', { class: 'punto', role: 'img', 'aria-label': 'Sin responder' })),
-      h('small', {}, x.canales.map(icCanal), ' ' + (x.ult.resumen || '').slice(0, 70)))));
+    l.slice(0, bandPag * POR_PAG).forEach(x => {
+      // "Vos:" si lo último lo mandaste vos · cuántos mensajes seguidos esperan respuesta · aviso cuando se termina el plazo de 24 h
+      const espera = x.ultDir === 'in' && atendible(x.e), n = espera ? sinLeer(x) : 0, hv = espera ? horasVentana(x) : null;
+      lista.append(h('a', { class: 'card item hilo' + (sel === x.e.id ? ' sel' : ''), href: '#/hilo/' + x.e.id },
+        h('div', { class: 'row' }, h('b', { class: 'sp' }, x.e.nombre),
+          h('small', { class: 'hora-msg' }, cuando(x.ult.fecha)),
+          espera && (n > 1 ? h('span', { class: 'punto num', role: 'img', 'aria-label': n + ' mensajes sin responder' }, n > 9 ? '9+' : String(n)) : h('span', { class: 'punto', role: 'img', 'aria-label': 'Sin responder' }))),
+        h('small', {}, x.canales.map(icCanal), ' ',
+          hv != null && hv > 0 && hv <= 6 && h('span', { class: 'chip warn', title: 'Pasadas las 24 h ya no se le puede contestar desde el CRM' }, 'quedan ' + Math.max(1, Math.round(hv)) + ' h'), hv != null && hv > 0 && hv <= 6 ? ' ' : null,
+          dirEf(x.ult) === 'out' ? h('span', { class: 'de-vos' }, 'Vos: ') : null, (x.ult.resumen || '').slice(0, 70))));
+    });
     if (l.length > bandPag * POR_PAG) lista.append(h('button', { class: 'sec', style: 'width:100%', onclick: () => { bandPag++; pintar(); } }, `Ver más (${l.length - bandPag * POR_PAG} restantes)`));
   }
   pintar();
@@ -660,7 +687,8 @@ function vBandeja(app) {
   app.append(h('small', { class: 'directo intro' }, 'En vivo: los mensajes nuevos de WhatsApp, Instagram y Facebook aparecen solos. TikTok se anota a mano.'));
   app.append(listaHilos());
 }
-const burbuja = m => { const d = dirEf(m); return h('div', { class: 'burbuja ' + d }, h('small', {}, [cuando(m.fecha, true), (CANALES[m.canal] || [m.canal])[0], infer(m) ? 'recibido (inferido)' : d === 'in' ? 'recibido' : d === 'int' ? 'nota' : 'enviado'].filter(Boolean).join(' · ')), h('div', {}, m.resumen || '')); };
+// soloHora: dentro de la conversación el día ya lo dice el separador ("Hoy", "Ayer"), así que cada mensaje lleva solo la hora
+const burbuja = (m, soloHora) => { const d = dirEf(m); return h('div', { class: 'burbuja ' + d }, h('small', {}, [soloHora === true ? horaDe(m.fecha) : cuando(m.fecha, true), (CANALES[m.canal] || [m.canal])[0], infer(m) ? 'recibido (inferido)' : d === 'in' ? 'recibido' : d === 'int' ? 'nota' : 'enviado'].filter(Boolean).join(' · ')), h('div', {}, m.resumen || '')); };
 // respuestas rápidas fijas: las guardadas de Instagram que aprobó Joaquín (ventas/respuestas-guardadas.md, 7/12/2026). Cortas a propósito.
 const PLANTILLAS = {
   'Hola': 'Buenas! 😊 Qué fragancia te interesaba?',
@@ -677,6 +705,29 @@ const PLANTILLAS = {
   'Seguimiento': 'Buenas! Te quedaste con alguna duda del perfume? 😊',
   'Por mayor': 'Por mayor salen $550 cada uno desde 8, mezclando las fragancias que quieras 📦 Para revender o para regalos?',
   'Gracias': 'Gracias por tu compra! 💙 Si después nos dejás una reseña en Google Maps nos re ayuda 🫶🏽' };
+// la conversación con separadores por día ("Hoy", "Ayer", "Martes 9/12"), como WhatsApp
+const conDias = msgs => {
+  const out = []; let prev = '';
+  for (const m of msgs) {
+    const k = fechaMsgLocal(m.fecha).slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(k) && k !== prev) { out.push(h('div', { class: 'dia-sep', role: 'separator', 'aria-label': etiquetaDia(k) }, etiquetaDia(k))); prev = k; }
+    out.push(burbuja(m, true));
+  }
+  return out;
+};
+// debajo del nombre: @usuario, teléfono, zona, si ya compró y desde cuándo escribe; y cuánto queda para contestarle desde acá
+function datosHilo(e, hl) {
+  const vs = (S.ventas || []).filter(v => v.empresa_id === e.id && v.estado !== 'Cancelado').sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+  const prim = hl ? hl.msgs.filter(m => m.canal !== 'nota').slice(-1)[0] : null;   // msgs va del más nuevo al más viejo
+  const txt = [e.instagram && '@' + String(e.instagram).replace(/^@/, ''), e.telefono, lugar(e),
+    vs.length ? 'compró ' + (vs.length === 1 ? '1 vez' : vs.length + ' veces') + ' (última: ' + pesos(vs[0].total) + ', ' + fmtF(vs[0].fecha).slice(0, 5) + ')' : null,
+    prim ? 'primer mensaje ' + cuando(prim.fecha, true) : null].filter(Boolean).join(' · ');
+  const hv = horasVentana(hl), canal = hl && hl.ult ? (CANALES[hl.ult.canal] || [hl.ult.canal])[0] : '';
+  const ventana = hv == null ? null : hv > 0
+    ? h('small', { class: 'ventana' + (hv <= 6 ? ' warn' : '') }, 'Quedan ' + Math.max(1, Math.round(hv)) + ' h para contestarle desde acá por ' + canal)
+    : h('small', { class: 'ventana warn' }, hl.ult.canal === 'whatsapp' ? 'Pasaron 24 h: por WhatsApp solo se le puede mandar una plantilla' : 'Pasaron 24 h: desde acá ya no se le puede escribir por ' + canal);
+  return txt || ventana ? h('div', { class: 'hilo-datos' }, txt ? h('small', {}, txt) : null, ventana) : null;
+}
 function vHilo(app, id) {
   const e = POR_ID.get(+id); if (!e) return app.append(vacio('No encontré la conversación.', 'message', irA('#/bandeja', 'Volver a la Bandeja', false)));
   const wrap = h('div', { class: 'dos' }), der = h('div', { class: 'der' });
@@ -690,7 +741,7 @@ function vHilo(app, id) {
     const abierto = !!zonaVenta.firstChild; ev.currentTarget.setAttribute('aria-expanded', String(!abierto));
     zonaVenta.replaceChildren(abierto ? '' : formVentaRapida(e, ventaSugerida(e)));
   } }, ico('cash', 18), ' Venta'));
-  der.append(volver('#/bandeja', 'Bandeja'), h('h2', {}, e.nombre), h('div', {}, chips(e)), acciones, zonaVenta, !blq && typeof avisoVentaChat === 'function' ? avisoVentaChat(e) : null);
+  der.append(volver('#/bandeja', 'Bandeja'), h('h2', {}, e.nombre), datosHilo(e, hl), h('div', {}, chips(e)), acciones, zonaVenta, !blq && typeof avisoVentaChat === 'function' ? avisoVentaChat(e) : null);
   $('#tit').textContent = e.nombre;   // arriba se ve con quién hablás aunque bajes hasta la respuesta
   if (blq) der.append(h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 20), h('div', {}, 'No contactar: ' + (e.no_contactar_motivo || '') + '. No se puede enviar.')));
   if (hl && hl.ultDir === 'in' && !blq) acciones.append(h('button', { class: 'sec', title: 'Atajo: e', onclick: () => resolverHilo(e.id, true) }, ico('check', 18), ' Resuelto ', h('span', { class: 'no-celu' }, '(no necesita respuesta)')));
@@ -698,7 +749,7 @@ function vHilo(app, id) {
   const avs = avisos().filter(a => a.emp === e.id && a.tipo !== 'Tarea vencida' && a.tipo !== 'Pago'), av = avs.find(a => a.key.startsWith('resp:')) || avs[0];   // el cobro se resuelve en Claudio/Ventas, no al contestar
   if (av && !blq) der.append(h('div', { class: 'card aviso p' + av.p }, chipP(av.p), h('p', { class: 'razon' }, ico('sparkles', 18), h('span', {}, av.razon)),
     h('button', { class: 'sec', onclick: () => { ta.value = borrador(av); ta.focus(); } }, 'Usar borrador de ' + CL().nombre)));
-  const caja = h('div', { class: 'chat' }, msgs.length ? msgs.map(burbuja) : vacio('Sin mensajes todavía. Escribí el primero abajo.', 'message'));
+  const caja = h('div', { class: 'chat' }, msgs.length ? conDias(msgs) : vacio('Sin mensajes todavía. Escribí el primero abajo.', 'message'));
   der.append(caja); requestAnimationFrame(() => { caja.scrollTop = caja.scrollHeight; });   // lo último que dijo el cliente, a la vista
   const ta = h('textarea', { rows: 3, placeholder: blq ? 'Bloqueado' : 'Escribí la respuesta', disabled: blq });
   const plant = h('select', { disabled: blq, onchange: ev => { if (ev.target.value) ta.value = PLANTILLAS[ev.target.value]; ev.target.value = ''; } }, h('option', { value: '' }, 'Respuestas rápidas…'), Object.keys(PLANTILLAS).map(k => h('option', { value: k }, k)));
@@ -1090,14 +1141,14 @@ const rtDia = t => { const d = new Date(t), p = n => String(n).padStart(2, '0');
 // la última charla con el cliente: el mensaje más nuevo, suyo o nuestro (sin notas internas). Si lo último lo escribió él, está
 // esperando respuesta: eso va en la Bandeja, no acá. Retargeting es para los que quedaron en "Visto" después de lo nuestro.
 function rtUltimo(e) {
-  let t = 0, dir = null;
-  for (const m of todosMsgs()) if (m.empresa_id === e.id && m.fecha) { const d = dirEf(m); if (d === 'int') continue; const x = rtT(m.fecha); if (x >= t) { t = x; dir = d; } }
-  if (!t && e.ultimo_contacto) t = rtT(e.ultimo_contacto);
-  return { t, dir };
+  let t = 0, dir = null, f = null;
+  for (const m of todosMsgs()) if (m.empresa_id === e.id && m.fecha) { const d = dirEf(m); if (d === 'int') continue; const x = rtT(m.fecha); if (x >= t) { t = x; dir = d; f = m.fecha; } }
+  if (!t && e.ultimo_contacto) { t = rtT(e.ultimo_contacto); f = e.ultimo_contacto; }
+  return { t, dir, f };
 }
 function rtCandidatos() {
   return EMP.filter(e => RT_ETAPAS.includes(e.etapa) && !bloqueada(e) && !yaCompro(e) && !(e.campos || {}).retargeting_en)
-    .map(e => { const u = rtUltimo(e); return { e, dir: u.dir, d: u.t ? dias(rtDia(u.t)) : null }; })
+    .map(e => { const u = rtUltimo(e); return { e, dir: u.dir, d: u.t ? dias(rtDia(u.t)) : null, f: u.f }; })
     .filter(x => x.dir !== 'in' && x.d != null && x.d >= RT_DIAS && x.d <= RT_MAX)
     .sort((a, b) => a.d - b.d);
 }
@@ -1106,9 +1157,9 @@ function vRetargeting(app) {
   const volvieron = hechos.filter(e => todosMsgs().some(m => m.empresa_id === e.id && dirEf(m) === 'in' && rtT(m.fecha) > rtT(e.campos.retargeting_en))).length;
   const copiar = async () => { try { await navigator.clipboard.writeText(RT_TEXTO); toast('Mensaje copiado'); } catch (_) { toast('No pude copiar: ' + RT_TEXTO); } };
   const canales = e => [hayWA(e) && 'WhatsApp', (e.campos || {}).meta_instagram_id && 'Instagram', e.email && 'Mail'].filter(Boolean);
-  const fila = ({ e, d }) => h('div', { class: 'card' },
+  const fila = ({ e, d, f }) => h('div', { class: 'card' },
     h('div', { class: 'row' }, h('a', { class: 'sp', href: '#/hilo/' + e.id }, h('b', {}, e.nombre)), h('span', { class: 'chip' }, e.etapa)),
-    h('small', {}, 'Último contacto hace ' + d + ' días' + (canales(e).length ? ' · ' + canales(e).join(', ') : '')),
+    h('small', {}, 'Último contacto hace ' + d + ' días' + (f ? ' (' + cuando(f, true) + ')' : '') + (canales(e).length ? ' · ' + canales(e).join(', ') : '')),
     h('div', { class: 'row acciones rt-acciones' },
       h('button', { class: 'sec', type: 'button', onclick: copiar }, 'Copiar mensaje'),
       h('button', { type: 'button', onclick: () => {

@@ -340,8 +340,11 @@ const chips = e => [
   h('span', { class: 'chip' }, e.etapa)];
 const lugar = e => [e.localidad, e.departamento].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(', ');
 function tarjeta(e) {
+  const hl = typeof ultimoHilo === 'function' ? ultimoHilo(e.id) : null;   // cuándo fue el último mensaje y quién lo mandó (11/12)
   return h('a', { class: 'card item', href: '#/empresa/' + e.id }, h('b', {}, e.nombre),
-    h('small', {}, [e.rubro, lugar(e)].filter(Boolean).join(' · ')), h('div', {}, chips(e)));
+    h('small', {}, [e.rubro, lugar(e)].filter(Boolean).join(' · ')),
+    hl && hl.ult.fecha ? h('small', { class: 'ult-msg' }, 'Último mensaje ' + cuando(hl.ult.fecha, true) + (dirEf(hl.ult) === 'in' ? ' · te escribió' : ' · le escribiste')) : null,
+    h('div', {}, chips(e)));
 }
 
 function tareaFila(t, conEmpresa = true) {

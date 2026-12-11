@@ -136,3 +136,14 @@ tr.stock-pl td{padding-top:0;border-top:0}
 .venta-rapida button{grid-column:1/-1}
 .venta-rapida select{min-height:50px}
 @media(max-width:480px){.venta-rapida{grid-template-columns:1fr 1fr}.venta-rapida label:nth-of-type(3){grid-column:1/-1}}
+
+/* Detalles de la Bandeja y la conversación (11/12): "Vos:", mensajes sin responder, plazo de 24 h, separadores por día */
+.de-vos{font-weight:700;color:var(--text-2)}
+.punto.num{width:auto;min-width:20px;height:20px;padding:0 6px;border-radius:99px;font-size:12px;font-weight:800;line-height:20px;text-align:center;color:#fff;font-variant-numeric:tabular-nums}
+.chip.warn{color:var(--warn);border-color:var(--warn)}
+.chat .dia-sep{align-self:center;font-size:12px;font-weight:600;color:var(--text-2);background:var(--surface);border:1px solid var(--border);border-radius:99px;padding:2px 12px;margin:4px 0}
+.hilo-datos{margin:-4px 0 8px}
+.hilo-datos small{display:block;color:var(--text-2);overflow-wrap:anywhere}
+.hilo-datos .ventana{margin-top:2px}
+.hilo-datos .ventana.warn{color:var(--warn);font-weight:700}
+.item .ult-msg{color:var(--text-2)}
