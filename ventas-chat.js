@@ -183,7 +183,7 @@ function estadoVentaChat(e, hayAviso) {
     const caja = h('div', { class: 'venta-chat' });
     caja.append(h('button', { type: 'button', class: 'ok vender', 'aria-expanded': 'false', onclick: ev => {
       ev.currentTarget.setAttribute('aria-expanded', 'true');
-      caja.replaceChildren(formVentaRapida(e, { ...ventaSugerida(e), estado: 'Para enviar' }));
+      caja.replaceChildren(formVentaRapida(e, sugerenciaVenta(e)));
     } }, ico('cash', 20), ' Marcar vendido'));
     return caja;
   }
@@ -198,4 +198,74 @@ function estadoVentaChat(e, hayAviso) {
       toast('Marcada como pagada: ' + pesos(v.total)); ruta();
     } }, ico('check', 16), ' Marcar pagado'),
     h('a', { class: 'btn sec', href: '#/ventas' }, 'Ver')));
+}
+
+/* Bandeja: mantener apretado un chat, deslizarlo hacia la izquierda o (en la compu) clic derecho abre sus opciones de venta
+   (13/12, Joaquín: "deslizando para el costado … manteniéndolo apretado, me aparezca la opción … marcar como vendido").
+   Un toque normal sigue abriendo el chat; deslizar para arriba o abajo sigue siendo scroll. */
+const GESTO = { mantener: 500, deslizar: 80, mover: 10 };
+// lo que se sugiere al cargar la venta: lo detectado en el chat; si no hay nada, arranca en "Ya pagó"
+const sugerenciaVenta = e => { const s = ventaSugerida(e); return { ...s, estado: s.estado === 'Falta pago' ? 'Para enviar' : s.estado }; };
+function gestosVenta(fila, e) {
+  if (!fila || !e || bloqueada(e)) return fila;
+  let x0 = 0, y0 = 0, t = null, dx = 0, modo = null, pid = null, gesto = false;
+  const soltar = () => { clearTimeout(t); t = null; modo = null; pid = null; fila.style.transform = ''; fila.classList.remove('deslizando', 'listo'); };
+  fila.addEventListener('pointerdown', ev => {
+    if (ev.button > 0) return;   // dedo o clic izquierdo
+    x0 = ev.clientX; y0 = ev.clientY; dx = 0; modo = 'espera'; pid = ev.pointerId; gesto = false;
+    t = setTimeout(() => { if (modo !== 'espera') return; modo = null; gesto = true; if (navigator.vibrate) navigator.vibrate(15); hojaVenta(e); }, GESTO.mantener);
+  });
+  fila.addEventListener('pointermove', ev => {
+    if (ev.pointerId !== pid || !modo) return;
+    const mx = ev.clientX - x0, my = ev.clientY - y0;
+    if (modo === 'espera') {
+      if (Math.abs(mx) <= GESTO.mover && Math.abs(my) <= GESTO.mover) return;
+      clearTimeout(t);
+      if (mx < 0 && Math.abs(mx) > Math.abs(my)) { modo = 'desliza'; fila.classList.add('deslizando'); try { fila.setPointerCapture(pid); } catch (_) {} }
+      else { modo = null; return; }   // para arriba o abajo: es scroll
+    }
+    dx = Math.min(0, mx);
+    fila.style.transform = 'translateX(' + Math.max(dx, -140) + 'px)';
+    fila.classList.toggle('listo', dx <= -GESTO.deslizar);
+  });
+  fila.addEventListener('pointerup', ev => {
+    if (ev.pointerId !== pid) return;
+    const abrir = modo === 'desliza' && dx <= -GESTO.deslizar;
+    if (modo === 'desliza') gesto = true;   // deslizar nunca abre el chat
+    soltar();
+    if (abrir) hojaVenta(e);
+  });
+  fila.addEventListener('pointercancel', ev => { if (ev.pointerId === pid) soltar(); });
+  fila.addEventListener('click', ev => { if (gesto) { ev.preventDefault(); ev.stopPropagation(); gesto = false; } }, true);
+  fila.addEventListener('contextmenu', ev => { ev.preventDefault(); gesto = true; clearTimeout(t); hojaVenta(e); });   // clic derecho, o el apretado largo de Android
+  return fila;
+}
+// La hoja de abajo con las opciones de venta de un chat (sin salir de la Bandeja)
+function hojaVenta(e) {
+  if (document.querySelector('.hoja-venta')) return;
+  const previo = document.activeElement;
+  const fondo = h('div', { class: 'modal-wa hoja-venta', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Venta de ' + e.nombre });
+  const caja = h('div', { class: 'modal-wa-caja', tabindex: '-1' });
+  const tecla = ev => { if (ev.key === 'Escape') { ev.preventDefault(); cerrar(); } };
+  const cerrar = () => { document.removeEventListener('keydown', tecla, true); fondo.remove(); if (previo && previo.focus) previo.focus(); };
+  fondo.addEventListener('click', ev => { if (ev.target === fondo) cerrar(); });
+  document.addEventListener('keydown', tecla, true);
+  const v = ventaDelChat(e.id), pagada = ventaPagada(v), zona = h('div');
+  const opciones = h('div', { class: 'hoja-opciones' },
+    v && !pagada ? h('button', { type: 'button', class: 'ok', onclick: () => {
+      v.estado = 'Para enviar'; guardar(); etapaSegunVenta(v);
+      nota(e.id, 'nota', 'interno', 'Pagó la venta del chat: ' + pesos(v.total));
+      toast('Marcada como pagada: ' + pesos(v.total)); cerrar(); ruta();
+    } }, ico('check', 18), ' Marcar pagado · ' + pesos(v.total)) : null,
+    h('button', { type: 'button', class: v ? 'sec' : 'ok', onclick: () => {
+      opciones.remove();
+      zona.replaceChildren(formVentaRapida(e, { ...sugerenciaVenta(e), alGuardar: () => { cerrar(); ruta(); } }));
+      const p = zona.querySelector('input'); if (p) p.focus();
+    } }, ico('cash', 18), v ? ' Cargar otra venta' : ' Marcar vendido'),
+    h('a', { class: 'btn sec', href: '#/hilo/' + e.id, onclick: () => cerrar() }, 'Abrir el chat'),
+    h('button', { type: 'button', class: 'sec', onclick: cerrar }, 'Cancelar'));
+  caja.append(h('h3', {}, e.nombre),
+    h('small', {}, v ? (pagada ? 'Vendido y pagado' : 'Vendido · falta pagar') + ' · ' + pesos(v.total) + ' · ' + fmtF(v.fecha) : 'Todavía no tiene una venta cargada'),
+    opciones, zona);
+  fondo.append(caja); document.body.append(fondo); caja.focus();
 }

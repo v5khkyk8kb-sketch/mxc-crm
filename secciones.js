@@ -733,14 +733,15 @@ function listaHilos(sel) {
     l.slice(0, bandPag * POR_PAG).forEach(x => {
       // "Vos:" si lo último lo mandaste vos · cuántos mensajes seguidos esperan respuesta · aviso cuando se termina el plazo de 24 h
       const espera = x.ultDir === 'in' && atendible(x.e), n = espera ? sinLeer(x) : 0, hv = espera ? horasVentana(x) : null;
-      lista.append(h('a', { class: 'card item hilo' + (sel === x.e.id ? ' sel' : ''), href: '#/hilo/' + x.e.id },
+      const fila = h('a', { class: 'card item hilo' + (sel === x.e.id ? ' sel' : ''), href: '#/hilo/' + x.e.id },
         h('div', { class: 'row' }, h('b', { class: 'sp' }, x.e.nombre),
           typeof chipVentaChat === 'function' ? chipVentaChat(x.e.id) : null,   // "Vendido" / "Falta pago" (13/12)
           h('small', { class: 'hora-msg' }, cuando(x.ult.fecha)),
           espera && (n > 1 ? h('span', { class: 'punto num', role: 'img', 'aria-label': n + ' mensajes sin responder' }, n > 9 ? '9+' : String(n)) : h('span', { class: 'punto', role: 'img', 'aria-label': 'Sin responder' }))),
         h('small', {}, x.canales.map(icCanal), ' ',
           hv != null && hv > 0 && hv <= 6 && h('span', { class: 'chip warn', title: 'Pasadas las 24 h ya no se le puede contestar desde el CRM' }, 'quedan ' + Math.max(1, Math.round(hv)) + ' h'), hv != null && hv > 0 && hv <= 6 ? ' ' : null,
-          dirEf(x.ult) === 'out' ? h('span', { class: 'de-vos' }, 'Vos: ') : null, textoMsg(x.ult.resumen).slice(0, 70))));
+          dirEf(x.ult) === 'out' ? h('span', { class: 'de-vos' }, 'Vos: ') : null, textoMsg(x.ult.resumen).slice(0, 70)));
+      lista.append(typeof gestosVenta === 'function' ? gestosVenta(fila, x.e) : fila);   // mantener apretado o deslizar: opciones de venta (13/12)
     });
     if (l.length > bandPag * POR_PAG) lista.append(h('button', { class: 'sec', style: 'width:100%', onclick: () => { bandPag++; pintar(); } }, `Ver más (${l.length - bandPag * POR_PAG} restantes)`));
   }
@@ -751,7 +752,7 @@ function vBandeja(app) {
   const sinR = hilos().filter(x => x.ultDir === 'in' && atendible(x.e)).length;
   const ultIn = hilos().find(x => dirEf(x.ult) === 'in');   // cuándo entró el último mensaje: se ve que está al día
   app.append(h('div', { class: 'row' }, h('h2', { class: 'sp' }, 'Bandeja'), h('small', {}, sinR + ' esperan respuesta' + (ultIn ? ' · último ' + cuando(ultIn.ult.fecha) : ''))));
-  app.append(h('small', { class: 'directo intro' }, 'En vivo: los mensajes nuevos de WhatsApp, Instagram y Facebook aparecen solos. TikTok se anota a mano.'));
+  app.append(h('small', { class: 'directo intro' }, 'En vivo: los mensajes nuevos de WhatsApp, Instagram y Facebook aparecen solos. TikTok se anota a mano. Para marcar una venta, mantené apretado un chat o deslizalo hacia la izquierda.'));
   app.append(listaHilos());
 }
 /* Fotos y adjuntos del chat (11/12, "que se puedan ver las fotos que me mandan"). La foto se guarda privada en el bucket

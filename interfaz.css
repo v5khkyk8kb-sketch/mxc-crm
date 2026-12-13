@@ -183,3 +183,10 @@ button,.btn,a,summary,label,select{touch-action:manipulation}                   
 .seg>button{flex:1 1 0;min-width:96px;background:var(--surface-2);color:var(--brand);border-color:var(--border)}
 .seg>button[aria-checked="true"]{background:var(--brand);color:var(--on-brand);border-color:var(--brand)}
 .campo-estado>span{font-size:13px;color:var(--text-2)}
+/* Bandeja: mantener apretado o deslizar un chat abre sus opciones de venta (13/12) */
+.item.hilo{touch-action:pan-y;transition:transform .18s ease,border-color .18s ease,background .18s ease}
+.item.hilo.deslizando{transition:none}
+.item.hilo.listo{border-color:var(--ok);background:var(--ok-soft)}
+.hoja-venta .hoja-opciones{display:flex;flex-direction:column;gap:8px}
+.hoja-venta .hoja-opciones>*{width:100%;min-height:48px}
+.hoja-venta small{color:var(--text-2)}
