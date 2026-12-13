@@ -351,3 +351,31 @@ function bloquePedidos(app) {
     ...(ya.length ? ya.map(fila) : [h('small', { class: 'vacio-ped' }, 'Ninguno para hoy.')]),
     prox.length ? h('details', {}, h('summary', {}, 'Próximos (' + prox.length + ')'), ...prox.map(fila)) : null));
 }
+
+/* Hoy → "Pedidos de la web" (13/12): la página de venta crea la venta sola (función pedido-web). Acá se ve lo que hay que
+   hacer con cada una, sin ir a buscarla: los pagados para coordinar la entrega, las transferencias a confirmar (con un botón
+   para marcarlas pagadas cuando llega la plata) y los que esperan el pago (Mercado Pago, Abitab o RedPagos). Últimos 7 días. */
+const esWeb = v => String(v.externo_id || '').startsWith('web:');
+function bloqueWeb(app) {
+  const desde = sumar(hoy(), -7);
+  const l = (S.ventas || []).filter(v => esWeb(v) && String(v.fecha || '') >= desde && ['Falta pago', 'Para enviar'].includes(v.estado))
+    .sort((a, b) => String(b.creada || b.fecha).localeCompare(String(a.creada || a.fecha)));
+  if (!l.length) return;
+  const items = v => (v.items || []).map(i => (i.q || 1) + '× ' + String(i.n || '').replace(/^MXC\s+/i, '')).join(', ');
+  const fila = v => {
+    const pagada = v.estado === 'Para enviar', transf = /Transferencia/i.test(v.pago || '');
+    const estado = pagada ? ['ok', 'Pagó por la web: coordiná la entrega'] : transf ? ['warn', 'Transferencia a confirmar'] : ['', 'Esperando el pago (Mercado Pago, Abitab o RedPagos)'];
+    return h('div', { class: 'card web-fila' },
+      h('div', { class: 'row' }, h('a', { class: 'sp', href: v.empresa_id ? '#/empresa/' + v.empresa_id : '#/ventas' }, h('b', {}, v.cliente)), h('b', {}, pesos(v.total))),
+      h('small', {}, [items(v), v.entrega, [v.direccion, v.ciudad].filter(Boolean).join(', '), v.telefono].filter(Boolean).join(' · ')),
+      h('div', { class: 'row rt-acciones' }, h('span', { class: 'chip ' + estado[0] }, estado[1]),
+        !pagada && transf ? h('button', { type: 'button', class: 'ok', onclick: ev => {
+          if (!confirm('¿Ya viste los ' + pesos(v.total) + ' de ' + v.cliente + ' en la cuenta?')) return;
+          ev.currentTarget.disabled = true; v.estado = 'Para enviar'; guardar(); etapaSegunVenta(v);
+          if (v.empresa_id) nota(v.empresa_id, 'nota', 'interno', 'Llegó la transferencia del pedido web: ' + pesos(v.total));
+          toast('Pagado: ' + pesos(v.total)); ruta();
+        } }, ico('check', 16), ' Llegó la plata') : null));
+  };
+  app.append(h('section', { class: 'card web-caja', 'aria-label': 'Pedidos de la web' },
+    h('div', { class: 'row' }, h('h3', { class: 'sp' }, 'Pedidos de la web'), h('b', {}, String(l.length))), ...l.map(fila)));
+}

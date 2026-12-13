@@ -221,3 +221,6 @@ button,.btn,a,summary,label,select{touch-action:manipulation}                   
 @keyframes hojaVelo{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.pv-zona>*,.hoja-venta,.hoja-venta .modal-wa-caja{animation:none}.pv-botones>button{transition:none}}
 .pv-botones>button.ok small,.pv-botones>button.ok b{color:inherit}.pv-botones>button.ok small{opacity:.78}
+/* Hoy → Pedidos de la web (13/12) */
+.web-caja{display:flex;flex-direction:column;gap:8px;border-color:var(--ok)}
+.web-fila small{color:var(--text-2);overflow-wrap:anywhere}
