@@ -75,13 +75,14 @@ function formVentaRapida(e, o = {}) {
   const tot = h('input', { type: 'text', inputmode: 'numeric', value: o.monto || sugerido(uIni), 'aria-label': 'Total cobrado en pesos' });
   uni.addEventListener('input', () => { if (!totalTocado) tot.value = sugerido(Math.max(1, Math.round(+uni.value) || 1)); });
   tot.addEventListener('input', () => { totalTocado = true; });
-  // estado con botones grandes (en el celu se elige con el pulgar, sin abrir una lista)
-  let estado = o.estado || 'Para enviar';
-  const est = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Estado de la venta' }, [['Para enviar', 'Ya pagó'], ['Falta pago', 'Falta pagar'], ['Entregado', 'Ya la recibió']]
+  // estado con botones grandes (en el celu se elige con el pulgar, sin abrir una lista). Con soloPagado (botón "Pagado" del
+  // chat, 13/12) no se pregunta: ya pagó (o ya la recibió, si el chat lo dice)
+  let estado = o.soloPagado ? (o.estado === 'Entregado' ? 'Entregado' : 'Para enviar') : (o.estado || 'Para enviar');
+  const est = o.soloPagado ? null : h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Estado de la venta' }, [['Para enviar', 'Ya pagó'], ['Falta pago', 'Falta pagar'], ['Entregado', 'Ya la recibió']]
     .map(([v, t]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(v === estado), onclick: ev => {
       estado = v; [...est.children].forEach(b => b.setAttribute('aria-checked', String(b === ev.currentTarget)));
     } }, t)));
-  const guardarB = h('button', { type: 'submit' }, ico('check', 18), ' Guardar venta');
+  const guardarB = h('button', { type: 'submit', class: o.soloPagado ? 'ok' : '' }, ico('check', 18), o.soloPagado ? ' Guardar como pagado' : ' Guardar venta');
   return h('form', { class: 'venta-rapida', onsubmit: ev => {
     ev.preventDefault();
     const u = Math.max(1, Math.round(+uni.value) || 1), total = +String(tot.value).replace(/[^\d]/g, '');
@@ -96,9 +97,10 @@ function formVentaRapida(e, o = {}) {
     const ahoraE = POR_ID.get(e.id) || e;   // pagada → Ganado; si falta que pague, queda en "Falta pago" (y Claudio la sigue)
     if (COBRADA.includes(venta.estado)) { if (ahoraE.etapa !== 'Ganado') moverEtapa(ahoraE, 'Ganado'); }
     else if (ahoraE.etapa !== 'Falta pago') moverEtapa(ahoraE, 'Falta pago');
-    toast('Venta guardada: ' + pesos(total));
+    if (COBRADA.includes(venta.estado) && typeof cerrarPedido === 'function') cerrarPedido(ahoraE);   // pagó: el pedido pendiente queda cumplido
+    toast((COBRADA.includes(venta.estado) ? 'Pagado: ' : 'Venta guardada: ') + pesos(total));
     if (o.alGuardar) o.alGuardar(venta); else ruta();
-  } }, h('label', {}, 'Perfumes', uni), h('label', {}, 'Total $', tot), h('div', { class: 'campo-estado' }, h('span', {}, 'Estado'), est), guardarB);
+  } }, h('label', {}, 'Perfumes', uni), h('label', {}, 'Total $', tot), est ? h('div', { class: 'campo-estado' }, h('span', {}, 'Estado'), est) : null, guardarB);
 }
 
 // lo que se le dijo en el chat, para prellenar la venta desde la conversación
@@ -149,12 +151,16 @@ function avisoVentaChat(e) {
   return v ? h('div', { class: 'card vc-caja' }, filaVentaChat(v, true)) : null;
 }
 
-/* "Vendido / Pagado" en cada chat (13/12, Joaquín: "en los chats tener una opción que parezca vendido o pagado, así podemos
-   ir llevando el control"). Arriba de la conversación, en el celu y en la compu:
-   - sin venta reciente → botón grande "Marcar vendido", que carga la venta ahí mismo (perfumes, total y si ya pagó);
-   - con venta reciente → se ve "Vendido y pagado" o "Vendido · falta pagar", y con un toque se marca pagada.
-   En la Bandeja, cada chat con venta reciente lleva su etiqueta ("Vendido" o "Falta pago"). */
+/* Pedido y Pagado en cada chat (13/12). Joaquín: "lo cambies a pedido, que eso va a ser cuando la gente dice que va a comprar
+   en unos días… que se pueda marcar cuándo te dijo que quería, tipo… a mitad de mes, en 15 días… después se le puede hacer
+   retargeting… Y otro que sea pagado".
+   - Pedido: quiere comprar más adelante. Se elige para cuándo (en unos días, 1 semana, 15 días, mitad o fin de mes, u otra
+     fecha) y, si querés, qué quiere. Pasa a "Armando el pedido", queda una tarea para ese día (se ve en Hoy) y cuando llega
+     la fecha aparece en Retargeting → "Pedidos para retomar".
+   - Pagado: ya pagó. Perfumes y total; pasa a Ganado y el pedido que hubiera queda cumplido.
+   Arriba de cada chat y en la Bandeja (mantener apretado o deslizar un chat). */
 const VENTA_CHAT_DIAS = 45;   // una venta cuenta como "de este chat" si es de los últimos 45 días
+const PED_TAREA = 'pedido', PED_DIAS_VIEJO = 30;   // un pedido vencido hace más de 30 días ya no se muestra
 let vchFirma = '', vchMapa = new Map();
 function ventaDelChat(empId) {
   const l = S.ventas || [], firma = l.length + ':' + l.map(v => v.estado).join('').length + ':' + ((l[l.length - 1] || {}).id || '');
@@ -171,41 +177,115 @@ function ventaDelChat(empId) {
   return vchMapa.get(empId) || null;
 }
 const ventaPagada = v => !!v && COBRADA.includes(v.estado);
-function chipVentaChat(empId) {
-  const v = ventaDelChat(empId);
-  return v ? h('span', { class: 'chip ' + (ventaPagada(v) ? 'ok' : 'warn') }, ventaPagada(v) ? 'Vendido' : 'Falta pago') : null;
-}
-// hayAviso: el CRM ya detectó una venta en el chat y ofrece "Cargar" (entonces no se repite el botón)
-function estadoVentaChat(e, hayAviso) {
+// el pedido pendiente: el que marcaste y todavía no pagó (si pagó después de marcarlo, ya no cuenta)
+function pedidoDe(e) {
+  const p = e && e.campos && e.campos.pedido;
+  if (!p || !p.para || String(p.para) < sumar(hoy(), -PED_DIAS_VIEJO)) return null;
   const v = ventaDelChat(e.id);
-  if (!v) {
-    if (hayAviso) return null;
-    const caja = h('div', { class: 'venta-chat' });
-    caja.append(h('button', { type: 'button', class: 'ok vender', 'aria-expanded': 'false', onclick: ev => {
-      ev.currentTarget.setAttribute('aria-expanded', 'true');
-      caja.replaceChildren(formVentaRapida(e, sugerenciaVenta(e)));
-    } }, ico('cash', 20), ' Marcar vendido'));
-    return caja;
+  if (v && ventaPagada(v)) {   // se compara la hora exacta: si pagó hoy y después le marcaste otro pedido, el pedido sigue
+    const tVenta = /^v\d+$/.test(String(v.id)) ? +String(v.id).slice(1) : Date.parse(String(v.fecha).slice(0, 10) + 'T00:00:00');
+    if (tVenta >= (p.marcado_ms || Date.parse(String(p.marcado || '').replace(' ', 'T')) || 0)) return null;
   }
-  const pagada = ventaPagada(v), u = (v.items || []).reduce((a, i) => a + (+i.q || 0), 0);
-  const detalle = [u ? u + (u === 1 ? ' perfume' : ' perfumes') : '', pesos(v.total), fmtF(v.fecha)].filter(Boolean).join(' · ');
-  return h('div', { class: 'venta-chat' }, h('div', { class: 'venta-estado ' + (pagada ? 'ok' : 'warn'), role: 'status' },
-    h('div', { class: 'sp' }, h('b', {}, ico(pagada ? 'check' : 'clock', 18), pagada ? ' Vendido y pagado' : ' Vendido · falta pagar'), h('small', {}, detalle)),
-    pagada ? null : h('button', { type: 'button', class: 'ok', onclick: ev => {
-      ev.currentTarget.disabled = true;
-      v.estado = 'Para enviar'; guardar(); etapaSegunVenta(v);
+  return p;
+}
+const DIA_CORTO = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+const fechaPedido = f => { if (!f) return ''; const d = new Date(String(f).slice(0, 10) + 'T12:00:00'); return DIA_CORTO[d.getDay()] + ' ' + fmtF(f).slice(0, 5); };
+const pedidoCuando = p => p.para === hoy() ? 'hoy' : p.para < hoy() ? 'vencido' : fechaPedido(p.para);
+// "en 15 días (lun 28/12)"; si eligió otra fecha, "el dom 13/12"
+const cuandoPedido = p => /^El /.test(p.cuando || '') ? 'el ' + fechaPedido(p.para) : String(p.cuando || '').toLowerCase() + ' (' + fechaPedido(p.para) + ')';
+function opcionesPedido() {
+  const t = hoy(), d = new Date(t + 'T12:00:00'), a = d.getFullYear(), m = d.getMonth(), iso = x => x.toISOString().slice(0, 10);
+  const mitad = d.getDate() < 15 ? iso(new Date(a, m, 15, 12)) : iso(new Date(a, m + 1, 15, 12));
+  let fin = iso(new Date(a, m + 1, 0, 12)); if (fin <= t) fin = iso(new Date(a, m + 2, 0, 12));
+  return [['En unos días', sumar(t, 3)], ['En 1 semana', sumar(t, 7)], ['En 15 días', sumar(t, 15)], ['A mitad de mes', mitad], ['A fin de mes', fin]];
+}
+function marcarPedido(e, para, cuando, que) {
+  let ahoraE = POR_ID.get(e.id) || e;
+  if (ahoraE.etapa !== 'Armando el pedido') { moverEtapa(ahoraE, 'Armando el pedido'); ahoraE = POR_ID.get(e.id) || ahoraE; }
+  // un solo recordatorio, el del día que dijo (reemplaza el automático de la etapa y cualquier pedido anterior)
+  S.tareas.forEach(t => { if (t.empresa_id === e.id && !t.hecha && (t.auto || t.detalle === PED_TAREA)) t.hecha = true; });
+  tareaNueva({ empresa_id: e.id, titulo: 'Retomar pedido' + (que ? ' (' + que + ')' : '') + ' — ' + e.nombre, vence: para, tipo: 'seguimiento', detalle: PED_TAREA });
+  cambiar(e.id, { campos: { ...(ahoraE.campos || {}), pedido: { para, cuando, que: que || null, marcado: ahora(), marcado_ms: Date.now() } } }, ['pedido']);
+  nota(e.id, 'nota', 'interno', 'Pedido: dijo que compra ' + cuando.toLowerCase() + ' (' + fmtF(para) + ')' + (que ? ' · ' + que : ''));
+  toast('Pedido para el ' + fechaPedido(para) + ': ese día te lo recuerdo');
+}
+function cerrarPedido(e) {
+  S.tareas.forEach(t => { if (t.empresa_id === e.id && !t.hecha && t.detalle === PED_TAREA) t.hecha = true; });
+  const ahoraE = POR_ID.get(e.id) || e;
+  if ((ahoraE.campos || {}).pedido) cambiar(e.id, { campos: { ...(ahoraE.campos || {}), pedido: null } }, ['pedido']);
+  guardar();
+}
+function chipVentaChat(empId) {
+  const e = POR_ID.get(empId), p = pedidoDe(e), v = ventaDelChat(empId);
+  if (p) return h('span', { class: 'chip ' + (p.para <= hoy() ? 'warn' : 'ped') }, 'Pedido · ' + pedidoCuando(p));
+  return v ? h('span', { class: 'chip ' + (ventaPagada(v) ? 'ok' : 'warn') }, ventaPagada(v) ? 'Pagado' : 'Falta pago') : null;
+}
+// lo que se sugiere al cargar el pago: lo que se habló en el chat (monto, si ya le llegó)
+const sugerenciaVenta = e => ventaSugerida(e);
+// ¿Para cuándo dijo que compra? Botones con la fecha calculada, u otra fecha; y, si querés, qué quiere
+function formPedido(e, p, fin) {
+  let para = null, cuando = '';
+  const chips = h('div', { class: 'pv-fechas', role: 'radiogroup', 'aria-label': '¿Para cuándo dijo que compra?' });
+  const texto = h('span', {}, ' Elegí para cuándo');
+  const guardarB = h('button', { type: 'submit', class: 'ok', disabled: true }, ico('check', 18), texto);
+  const elegir = (b, f, txt) => {
+    para = f; cuando = txt;
+    chips.querySelectorAll('button').forEach(x => x.setAttribute('aria-checked', String(x === b)));
+    guardarB.disabled = false; texto.textContent = ' Guardar pedido · ' + fechaPedido(f);
+  };
+  opcionesPedido().forEach(([txt, f]) => chips.append(h('button', { type: 'button', role: 'radio', 'aria-checked': 'false', onclick: ev => elegir(ev.currentTarget, f, txt) },
+    h('b', {}, txt), h('small', {}, fechaPedido(f)))));
+  const otra = h('input', { type: 'date', min: hoy(), onchange: ev => { if (ev.target.value) elegir(null, ev.target.value, 'El ' + fmtF(ev.target.value).slice(0, 5)); } });
+  chips.append(h('label', { class: 'pv-otra' }, h('span', {}, 'Otra fecha'), otra));
+  const que = h('input', { type: 'text', maxlength: 80, placeholder: 'Ej: 2 Invictus (opcional)', value: (p && p.que) || '' });
+  return h('form', { class: 'pv-form', onsubmit: ev => {
+    ev.preventDefault();
+    if (!para) return toast('Elegí para cuándo');
+    guardarB.disabled = true; marcarPedido(e, para, cuando, que.value.trim()); fin();
+  } }, h('b', { class: 'pv-tit' }, '¿Para cuándo dijo que compra?'), chips, h('label', { class: 'pv-que' }, h('span', {}, '¿Qué quiere?'), que), guardarB);
+}
+// El panel de venta de un chat: cómo está (pedido o pagado) y los dos botones grandes, Pedido y Pagado
+function panelVenta(e, op = {}) {
+  const fin = () => { if (op.alTerminar) op.alTerminar(); else ruta(); };
+  const v = ventaDelChat(e.id), p = pedidoDe(e), pagada = ventaPagada(v), debe = v && !pagada;
+  const u = v ? (v.items || []).reduce((a, i) => a + (+i.q || 0), 0) : 0;
+  const estado = p ? h('div', { class: 'pv-estado ped' + (p.para <= hoy() ? ' vence' : ''), role: 'status' }, ico('calendar', 18),
+      h('div', {}, h('b', {}, p.para < hoy() ? 'Pedido vencido · era para el ' + fechaPedido(p.para) : p.para === hoy() ? 'Pedido para hoy' : 'Pedido para el ' + fechaPedido(p.para)),
+        h('small', {}, [p.cuando, p.que].filter(Boolean).join(' · '))))
+    : v ? h('div', { class: 'pv-estado ' + (pagada ? 'ok' : 'warn'), role: 'status' }, ico(pagada ? 'check' : 'clock', 18),
+      h('div', {}, h('b', {}, pagada ? 'Pagado' : 'Falta pagar'), h('small', {}, [u ? u + (u === 1 ? ' perfume' : ' perfumes') : '', pesos(v.total), fmtF(v.fecha)].filter(Boolean).join(' · '))))
+    : null;
+  const zona = h('div', { class: 'pv-zona' });
+  let abierto = '';
+  const abrir = (que, b) => {
+    botones.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', 'false'));
+    if (abierto === que) { abierto = ''; zona.replaceChildren(); return; }
+    abierto = que; b.setAttribute('aria-pressed', 'true');
+    zona.replaceChildren(que === 'pedido' ? formPedido(e, p, fin) : formVentaRapida(e, { ...sugerenciaVenta(e), soloPagado: true, alGuardar: fin }));
+    const primero = zona.querySelector(que === 'pedido' ? '.pv-fechas button' : 'input'); if (primero) primero.focus({ preventScroll: true });
+  };
+  const botones = h('div', { class: 'pv-botones' },
+    h('button', { type: 'button', class: 'pv-ped', 'aria-pressed': 'false', onclick: ev => abrir('pedido', ev.currentTarget) },
+      ico('calendar', 22), h('span', {}, h('b', {}, p ? 'Cambiar fecha' : 'Pedido'), h('small', {}, 'Compra más adelante'))),
+    h('button', { type: 'button', class: 'ok pv-pag', 'aria-pressed': 'false', onclick: ev => {
+      if (!debe) return abrir('pagado', ev.currentTarget);
+      ev.currentTarget.disabled = true;   // ya estaba la venta y faltaba pagar: un toque y queda pagada
+      v.estado = 'Para enviar'; guardar(); etapaSegunVenta(v); cerrarPedido(e);
       nota(e.id, 'nota', 'interno', 'Pagó la venta del chat: ' + pesos(v.total));
-      toast('Marcada como pagada: ' + pesos(v.total)); ruta();
-    } }, ico('check', 16), ' Marcar pagado'),
-    h('a', { class: 'btn sec', href: '#/ventas' }, 'Ver')));
+      toast('Pagado: ' + pesos(v.total)); fin();
+    } }, ico('check', 22), h('span', {}, h('b', {}, debe ? 'Pagado · ' + pesos(v.total) : 'Pagado'), h('small', {}, 'Ya te pagó'))));
+  return h('div', { class: 'panel-venta' }, estado, botones, zona);
+}
+// hayAviso: el CRM ya detectó una venta en el chat y ofrece "Cargar" (entonces no se repiten los botones)
+function estadoVentaChat(e, hayAviso) {
+  if (hayAviso && !ventaDelChat(e.id) && !pedidoDe(e)) return null;
+  return h('div', { class: 'venta-chat' }, panelVenta(e));
 }
 
-/* Bandeja: mantener apretado un chat, deslizarlo hacia la izquierda o (en la compu) clic derecho abre sus opciones de venta
-   (13/12, Joaquín: "deslizando para el costado … manteniéndolo apretado, me aparezca la opción … marcar como vendido").
-   Un toque normal sigue abriendo el chat; deslizar para arriba o abajo sigue siendo scroll. */
+/* Bandeja: mantener apretado un chat, deslizarlo hacia la izquierda o (en la compu) clic derecho abre Pedido / Pagado
+   (13/12, Joaquín: "deslizando para el costado… manteniéndolo apretado, me aparezca la opción"). Un toque normal sigue
+   abriendo el chat; deslizar para arriba o abajo sigue siendo scroll. */
 const GESTO = { mantener: 500, deslizar: 80, mover: 10 };
-// lo que se sugiere al cargar la venta: lo detectado en el chat; si no hay nada, arranca en "Ya pagó"
-const sugerenciaVenta = e => { const s = ventaSugerida(e); return { ...s, estado: s.estado === 'Falta pago' ? 'Para enviar' : s.estado }; };
 function gestosVenta(fila, e) {
   if (!fila || !e || bloqueada(e)) return fila;
   let x0 = 0, y0 = 0, t = null, dx = 0, modo = null, pid = null, gesto = false;
@@ -240,32 +320,34 @@ function gestosVenta(fila, e) {
   fila.addEventListener('contextmenu', ev => { ev.preventDefault(); gesto = true; clearTimeout(t); hojaVenta(e); });   // clic derecho, o el apretado largo de Android
   return fila;
 }
-// La hoja de abajo con las opciones de venta de un chat (sin salir de la Bandeja)
+// La hoja de abajo con Pedido / Pagado de un chat (sin salir de la Bandeja ni de Retargeting)
 function hojaVenta(e) {
   if (document.querySelector('.hoja-venta')) return;
   const previo = document.activeElement;
-  const fondo = h('div', { class: 'modal-wa hoja-venta', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Venta de ' + e.nombre });
+  const fondo = h('div', { class: 'modal-wa hoja-venta', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Pedido o pago de ' + e.nombre });
   const caja = h('div', { class: 'modal-wa-caja', tabindex: '-1' });
   const tecla = ev => { if (ev.key === 'Escape') { ev.preventDefault(); cerrar(); } };
   const cerrar = () => { document.removeEventListener('keydown', tecla, true); fondo.remove(); if (previo && previo.focus) previo.focus(); };
   fondo.addEventListener('click', ev => { if (ev.target === fondo) cerrar(); });
   document.addEventListener('keydown', tecla, true);
-  const v = ventaDelChat(e.id), pagada = ventaPagada(v), zona = h('div');
-  const opciones = h('div', { class: 'hoja-opciones' },
-    v && !pagada ? h('button', { type: 'button', class: 'ok', onclick: () => {
-      v.estado = 'Para enviar'; guardar(); etapaSegunVenta(v);
-      nota(e.id, 'nota', 'interno', 'Pagó la venta del chat: ' + pesos(v.total));
-      toast('Marcada como pagada: ' + pesos(v.total)); cerrar(); ruta();
-    } }, ico('check', 18), ' Marcar pagado · ' + pesos(v.total)) : null,
-    h('button', { type: 'button', class: v ? 'sec' : 'ok', onclick: () => {
-      opciones.remove();
-      zona.replaceChildren(formVentaRapida(e, { ...sugerenciaVenta(e), alGuardar: () => { cerrar(); ruta(); } }));
-      const p = zona.querySelector('input'); if (p) p.focus();
-    } }, ico('cash', 18), v ? ' Cargar otra venta' : ' Marcar vendido'),
-    h('a', { class: 'btn sec', href: '#/hilo/' + e.id, onclick: () => cerrar() }, 'Abrir el chat'),
-    h('button', { type: 'button', class: 'sec', onclick: cerrar }, 'Cancelar'));
-  caja.append(h('h3', {}, e.nombre),
-    h('small', {}, v ? (pagada ? 'Vendido y pagado' : 'Vendido · falta pagar') + ' · ' + pesos(v.total) + ' · ' + fmtF(v.fecha) : 'Todavía no tiene una venta cargada'),
-    opciones, zona);
+  caja.append(h('h3', {}, e.nombre), panelVenta(e, { alTerminar: () => { cerrar(); ruta(); } }),
+    h('div', { class: 'row hoja-pie' }, h('a', { class: 'btn sec', href: '#/hilo/' + e.id, onclick: () => cerrar() }, 'Abrir el chat'), h('button', { type: 'button', class: 'sec', onclick: cerrar }, 'Cerrar')));
   fondo.append(caja); document.body.append(fondo); caja.focus();
+}
+
+/* Retargeting → "Pedidos para retomar": los que dijeron que compraban y ya llegó la fecha (y los próximos, plegados) */
+function bloquePedidos(app) {
+  const l = EMP.map(e => ({ e, p: pedidoDe(e) })).filter(x => x.p).sort((a, b) => String(a.p.para).localeCompare(String(b.p.para)));
+  if (!l.length) return;
+  const ya = l.filter(x => x.p.para <= hoy()), prox = l.filter(x => x.p.para > hoy());
+  const fila = ({ e, p }) => h('div', { class: 'card ped-fila' },
+    h('div', { class: 'row' }, h('a', { class: 'sp', href: '#/hilo/' + e.id }, h('b', {}, e.nombre)), h('span', { class: 'chip ' + (p.para <= hoy() ? 'warn' : 'ped') }, pedidoCuando(p))),
+    h('small', {}, 'Dijo que compraba ' + cuandoPedido(p) + (p.que ? ' · ' + p.que : '')),
+    h('div', { class: 'row rt-acciones' }, h('a', { class: 'btn', href: '#/hilo/' + e.id }, ico('message', 16), ' Escribirle'),
+      h('button', { class: 'sec', type: 'button', onclick: () => hojaVenta(e) }, 'Pagado o cambiar fecha')));
+  app.append(h('section', { class: 'card ped-caja', 'aria-label': 'Pedidos para retomar' },
+    h('div', { class: 'row' }, h('h3', { class: 'sp' }, 'Pedidos para retomar'), h('b', {}, String(ya.length))),
+    h('small', {}, 'Te dijeron que compraban en una fecha. El día que llega aparecen acá y en Hoy, para escribirles.'),
+    ...(ya.length ? ya.map(fila) : [h('small', { class: 'vacio-ped' }, 'Ninguno para hoy.')]),
+    prox.length ? h('details', {}, h('summary', {}, 'Próximos (' + prox.length + ')'), ...prox.map(fila)) : null));
 }

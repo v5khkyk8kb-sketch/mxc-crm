@@ -752,7 +752,7 @@ function vBandeja(app) {
   const sinR = hilos().filter(x => x.ultDir === 'in' && atendible(x.e)).length;
   const ultIn = hilos().find(x => dirEf(x.ult) === 'in');   // cuándo entró el último mensaje: se ve que está al día
   app.append(h('div', { class: 'row' }, h('h2', { class: 'sp' }, 'Bandeja'), h('small', {}, sinR + ' esperan respuesta' + (ultIn ? ' · último ' + cuando(ultIn.ult.fecha) : ''))));
-  app.append(h('small', { class: 'directo intro' }, 'En vivo: los mensajes nuevos de WhatsApp, Instagram y Facebook aparecen solos. TikTok se anota a mano. Para marcar una venta, mantené apretado un chat o deslizalo hacia la izquierda.'));
+  app.append(h('small', { class: 'directo intro' }, 'En vivo: los mensajes nuevos de WhatsApp, Instagram y Facebook aparecen solos. TikTok se anota a mano. Para marcar un pedido o un pago, mantené apretado un chat o deslizalo hacia la izquierda.'));
   app.append(listaHilos());
 }
 /* Fotos y adjuntos del chat (11/12, "que se puedan ver las fotos que me mandan"). La foto se guarda privada en el bucket
@@ -1250,7 +1250,7 @@ function rtUltimo(e) {
   return { t, dir, f };
 }
 function rtCandidatos() {
-  return EMP.filter(e => RT_ETAPAS.includes(e.etapa) && !bloqueada(e) && !yaCompro(e) && !(e.campos || {}).retargeting_en)
+  return EMP.filter(e => RT_ETAPAS.includes(e.etapa) && !bloqueada(e) && !yaCompro(e) && !(e.campos || {}).retargeting_en && !(typeof pedidoDe === 'function' && pedidoDe(e)))   // los que tienen un pedido van en "Pedidos para retomar"
     .map(e => { const u = rtUltimo(e); return { e, dir: u.dir, d: u.t ? dias(rtDia(u.t)) : null, f: u.f }; })
     .filter(x => x.dir !== 'in' && x.d != null && x.d >= RT_DIAS && x.d <= RT_MAX)
     .sort((a, b) => a.d - b.d);
@@ -1271,7 +1271,9 @@ function vRetargeting(app) {
         cambiar(e.id, { campos: { retargeting_en: ahora() } }, ['retargeting']);
         ruta();
       } }, ico('check', 16), ' Ya lo mandé')));
-  app.append(h('h2', {}, 'Retargeting'),
+  app.append(h('h2', {}, 'Retargeting'));
+  if (typeof bloquePedidos === 'function') bloquePedidos(app);   // los que dijeron que compraban en una fecha (13/12)
+  app.append(
     h('small', { class: 'intro' }, 'Clientes que todavía no compraron y no contestan hace ' + RT_DIAS + ' días o más: lo último lo mandaste vos. Un mensaje para retomar, una sola vez por cliente. Los que esperan tu respuesta están en la Bandeja.'),
     h('div', { class: 'kpis' }, kpi(String(l.length), 'para retomar hoy'), kpi(String(hechos.length), 'ya retomados'), kpi(String(volvieron), 'contestaron después')),
     h('div', { class: 'card' }, h('b', {}, 'Mensaje'), h('p', {}, RT_TEXTO), h('small', {}, 'Es tu respuesta guardada /seguimiento.')),

@@ -170,13 +170,6 @@ button,.btn,a,summary,label,select{touch-action:manipulation}                   
 
 /* "Vendido / Pagado" en el chat (13/12) */
 .venta-chat{margin:8px 0}
-.venta-chat .vender{width:100%;min-height:48px;font-size:16px}
-.venta-estado{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:12px;border:1px solid var(--border)}
-.venta-estado .sp{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 200px}
-.venta-estado>button,.venta-estado>.btn{flex:0 0 auto}
-.venta-estado b{display:inline-flex;align-items:center;gap:6px}
-.venta-estado.ok{background:var(--ok-soft);border-color:var(--ok)}.venta-estado.ok b{color:var(--ok)}
-.venta-estado.warn{background:var(--warn-soft);border-color:var(--warn)}.venta-estado.warn b{color:var(--warn)}
 .chip.ok{color:var(--ok);border-color:var(--ok);background:var(--ok-soft)}
 .campo-estado{display:flex;flex-direction:column;gap:4px;grid-column:1/-1}
 .seg{display:flex;gap:6px;flex-wrap:wrap}
@@ -190,3 +183,41 @@ button,.btn,a,summary,label,select{touch-action:manipulation}                   
 .hoja-venta .hoja-opciones{display:flex;flex-direction:column;gap:8px}
 .hoja-venta .hoja-opciones>*{width:100%;min-height:48px}
 .hoja-venta small{color:var(--text-2)}
+/* Pedido / Pagado (13/12): dos botones grandes, el estado arriba y lo que se abre, con una entrada suave */
+.panel-venta{display:flex;flex-direction:column;gap:10px}
+.chip.ped{color:var(--brand);border-color:var(--brand)}
+.pv-estado{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:14px;border:1px solid var(--border);background:var(--surface-2)}
+.pv-estado>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pv-estado small{color:var(--text-2)}
+.pv-estado.ok{background:var(--ok-soft);border-color:var(--ok)}.pv-estado.ok b,.pv-estado.ok svg{color:var(--ok)}
+.pv-estado.warn,.pv-estado.vence{background:var(--warn-soft);border-color:var(--warn)}.pv-estado.warn b,.pv-estado.vence b,.pv-estado.warn svg,.pv-estado.vence svg{color:var(--warn)}
+.pv-estado.ped:not(.vence){background:var(--brand-soft);border-color:var(--brand)}.pv-estado.ped:not(.vence) b{color:var(--brand)}
+.pv-botones{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pv-botones>button{min-height:64px;border-radius:16px;justify-content:flex-start;gap:10px;padding:10px 14px;text-align:left;transition:transform .12s ease,box-shadow .2s ease,filter .2s ease}
+.pv-botones>button>span{display:flex;flex-direction:column;gap:1px;min-width:0}
+.pv-botones>button small{font-weight:500;font-size:12px;opacity:.85}
+.pv-botones>button:active{transform:scale(.98)}
+.pv-botones .pv-ped{background:var(--brand-soft);color:var(--brand);border:1px solid var(--brand)}
+.pv-botones>button[aria-pressed="true"]{box-shadow:0 0 0 3px var(--surface),0 0 0 5px currentColor}
+.pv-zona>*{animation:pvEntra .2s ease-out}
+.pv-form{display:flex;flex-direction:column;gap:10px}
+.pv-tit{font-size:15px}
+.pv-fechas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pv-fechas>button{flex-direction:column;align-items:flex-start;gap:0;min-height:56px;border-radius:14px;background:var(--surface-2);color:var(--text);border:1px solid var(--border);padding:8px 12px}
+.pv-fechas>button small{color:var(--text-2);font-weight:500}
+.pv-fechas>button[aria-checked="true"]{background:var(--brand);color:var(--on-brand);border-color:var(--brand)}.pv-fechas>button[aria-checked="true"] small{color:inherit;opacity:.85}
+.pv-otra,.pv-que{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--text-2)}
+.pv-otra{justify-content:center;padding:6px 10px;border:1px dashed var(--border);border-radius:14px}
+.pv-otra input,.pv-que input{width:100%;min-width:0}
+@media(min-width:600px){.pv-fechas{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.hoja-venta{animation:hojaVelo .2s ease-out}
+.hoja-venta .modal-wa-caja{animation:hojaSube .26s cubic-bezier(.2,.8,.2,1)}
+.hoja-venta .modal-wa-caja::before{content:'';width:42px;height:5px;border-radius:3px;background:var(--border);align-self:center;margin:-4px 0 4px}
+.hoja-venta .hoja-pie>*{flex:1 1 0;min-height:48px}
+.ped-caja{display:flex;flex-direction:column;gap:8px}
+.ped-caja details summary{cursor:pointer;padding:6px 0;color:var(--brand);font-weight:700}
+@keyframes pvEntra{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+@keyframes hojaSube{from{opacity:.4;transform:translateY(40px)}to{opacity:1;transform:none}}
+@keyframes hojaVelo{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.pv-zona>*,.hoja-venta,.hoja-venta .modal-wa-caja{animation:none}.pv-botones>button{transition:none}}
+.pv-botones>button.ok small,.pv-botones>button.ok b{color:inherit}.pv-botones>button.ok small{opacity:.78}
