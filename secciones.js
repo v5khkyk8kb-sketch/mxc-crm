@@ -33,7 +33,7 @@ function hilosCalc() {
     l.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
     const reales = l.filter(m => m.canal !== 'nota'), u = reales[0] || l[0];
     const res = CL().res[claveHilo(id, u)];   // "Resuelto" en la Bandeja: vale hasta que el cliente escriba de nuevo
-    return { e, msgs: l, ult: u, ultDir: (dirEf(u) === 'in' && atendido(u)) || (res && res.est === 'hecho') ? 'out' : dirEf(u), canales: [...new Set(reales.map(m => m.canal))] };
+    return { e, msgs: l, ult: u, ultDir: (dirEf(u) === 'in' && atendido(u)) || (res && res.est === 'hecho') || u.historico ? 'out' : dirEf(u), canales: [...new Set(reales.map(m => m.canal))] };
   }).filter(Boolean).sort((a, b) => (b.ult.fecha || '').localeCompare(a.ult.fecha || ''));
 }
 const claveHilo = (id, u) => 'hilo:' + id + ':' + String((u && u.fecha) || '').slice(0, 16);
@@ -757,8 +757,16 @@ function vBandeja(app) {
    "chat" (conexión 35) y se ve con un link firmado que dura 1 h. Tocarla la agranda dentro del CRM: no abre otra app ni pestaña. */
 const SOLO_ADJ = /^\[[a-z_]+\]$/;
 const NOMBRE_ADJ = { image: 'Foto', photo: 'Foto', animated_image: 'GIF', video: 'Video', audio: 'Audio', file: 'Archivo', share: 'Publicación compartida', ig_reel: 'Reel', reel: 'Reel',
-  story_mention: 'Te mencionó en una historia', story_reply: 'Respondió tu historia', template: 'Plantilla', sticker: 'Sticker', like_heart: 'Me gusta', fallback: 'Adjunto', adjunto: 'Adjunto' };
-const textoMsg = t => { const m = SOLO_ADJ.exec(String(t || '').trim()); return m ? (NOMBRE_ADJ[m[0].slice(1, -1)] || 'Adjunto') : (t || ''); };
+  story_mention: 'Te mencionó en una historia', story_reply: 'Respondió tu historia', template: 'Plantilla', sticker: 'Sticker', like_heart: 'Me gusta', fallback: 'Adjunto', adjunto: 'Adjunto',
+  document: 'Archivo', voice: 'Audio', location: 'Ubicación', contacts: 'Contacto', interactive: 'Respuesta', unsupported: 'Adjunto' };   // los de WhatsApp
+// "[image] este mismo" (foto de WhatsApp con texto) → "Foto: este mismo"; con la foto a la vista (sinNombre) → solo "este mismo"
+const CON_PIE = /^\[([a-z_]+)\]\s+([\s\S]+)$/;
+const textoMsg = (t, sinNombre) => {
+  const s = String(t || '').trim(), m = SOLO_ADJ.exec(s);
+  if (m) return NOMBRE_ADJ[m[0].slice(1, -1)] || 'Adjunto';
+  const p = CON_PIE.exec(s);
+  return p && NOMBRE_ADJ[p[1]] ? (sinNombre ? p[2] : NOMBRE_ADJ[p[1]] + ': ' + p[2]) : (t || '');
+};
 const FOTO_URL = new Map();   // camino → { url, vence }
 function fotoChat(camino) {
   const img = h('img', { alt: 'Foto que mandaron por el chat', loading: 'lazy', decoding: 'async' });
@@ -780,7 +788,7 @@ function verFoto(url) {
   document.body.append(capa); document.addEventListener('keydown', esc); capa.querySelector('.visor-cerrar').focus();
 }
 // soloHora: dentro de la conversación el día ya lo dice el separador ("Hoy", "Ayer"), así que cada mensaje lleva solo la hora
-const burbuja = (m, soloHora) => { const d = dirEf(m); return h('div', { class: 'burbuja ' + d }, h('small', {}, [soloHora === true ? horaDe(m.fecha) : cuando(m.fecha, true), (CANALES[m.canal] || [m.canal])[0], infer(m) ? 'recibido (inferido)' : d === 'in' ? 'recibido' : d === 'int' ? 'nota' : 'enviado'].filter(Boolean).join(' · ')), m.adjunto ? fotoChat(m.adjunto) : null, m.adjunto && SOLO_ADJ.test((m.resumen || '').trim()) ? null : h('div', {}, textoMsg(m.resumen))); };
+const burbuja = (m, soloHora) => { const d = dirEf(m); return h('div', { class: 'burbuja ' + d }, h('small', {}, [soloHora === true ? horaDe(m.fecha) : cuando(m.fecha, true), (CANALES[m.canal] || [m.canal])[0], infer(m) ? 'recibido (inferido)' : d === 'in' ? 'recibido' : d === 'int' ? 'nota' : 'enviado'].filter(Boolean).join(' · ')), m.adjunto ? fotoChat(m.adjunto) : null, m.adjunto && SOLO_ADJ.test((m.resumen || '').trim()) ? null : h('div', {}, textoMsg(m.resumen, !!m.adjunto))); };
 // respuestas rápidas fijas: las guardadas de Instagram que aprobó Joaquín (ventas/respuestas-guardadas.md, 7/12/2026). Cortas a propósito.
 const PLANTILLAS = {
   'Hola': 'Buenas! 😊 Qué fragancia te interesaba?',

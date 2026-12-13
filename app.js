@@ -167,7 +167,7 @@ async function traerTodo(tabla, cols = '*', orden = 'id') {
   const vistos = new Set(); return out.filter(x => { const k = x[orden]; if (k == null) return true; if (vistos.has(k)) return false; vistos.add(k); return true; });   // por si entró una fila entre páginas
 }
 // mensajes con la foto (conexión 35, 11/12). Si la columna todavía no existe en la base, se traen sin ella y la app sigue andando
-const COLS_MSG = 'id,empresa_id,canal,direccion,fecha,resumen,externo_id';
+const COLS_MSG = 'id,empresa_id,canal,direccion,fecha,resumen,externo_id,historico';   // historico: chats viejos (historial de WhatsApp), no cuentan como sin responder
 const traerMensajes = () => traerTodo('mensajes', COLS_MSG + ',adjunto').catch(err => { if (/adjunto/.test(err.message)) return traerTodo('mensajes', COLS_MSG); throw err; });
 const sinNulos = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== false && !(Array.isArray(v) && !v.length)));
 /* Estado de Claudio: la base manda; lo que ya tenías guardado solo en este navegador se sube una vez. */
