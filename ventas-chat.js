@@ -75,8 +75,12 @@ function formVentaRapida(e, o = {}) {
   const tot = h('input', { type: 'text', inputmode: 'numeric', value: o.monto || sugerido(uIni), 'aria-label': 'Total cobrado en pesos' });
   uni.addEventListener('input', () => { if (!totalTocado) tot.value = sugerido(Math.max(1, Math.round(+uni.value) || 1)); });
   tot.addEventListener('input', () => { totalTocado = true; });
-  const est = h('select', { 'aria-label': 'Estado de la venta' }, [['Para enviar', 'Ya pagó'], ['Falta pago', 'Falta que pague'], ['Entregado', 'Ya la recibió']]
-    .map(([v, t]) => h('option', { value: v, selected: v === (o.estado || 'Para enviar') }, t)));
+  // estado con botones grandes (en el celu se elige con el pulgar, sin abrir una lista)
+  let estado = o.estado || 'Para enviar';
+  const est = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Estado de la venta' }, [['Para enviar', 'Ya pagó'], ['Falta pago', 'Falta pagar'], ['Entregado', 'Ya la recibió']]
+    .map(([v, t]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(v === estado), onclick: ev => {
+      estado = v; [...est.children].forEach(b => b.setAttribute('aria-checked', String(b === ev.currentTarget)));
+    } }, t)));
   const guardarB = h('button', { type: 'submit' }, ico('check', 18), ' Guardar venta');
   return h('form', { class: 'venta-rapida', onsubmit: ev => {
     ev.preventDefault();
@@ -86,7 +90,7 @@ function formVentaRapida(e, o = {}) {
     const costo = u * PRODUCTOS[0].cu;   // $140 por perfume (el mismo costo que usa Cotizar); la entrega no figura en el chat
     const venta = { id: 'v' + Date.now(), empresa_id: e.id, fecha, cliente: e.nombre, telefono: e.telefono || '', direccion: e.direccion || '', ciudad: e.localidad || e.departamento || '',
       items: [{ c: null, q: u, n: 'Perfume (venta del chat, sin elegir)' }], total, pago: o.pago || '', entrega: '', costo, ganancia: total - costo,
-      comprobante: o.key ? 'chat:' + o.key : 'chat', estado: est.value, entregado_en: est.value === 'Entregado' ? hoy() : null };
+      comprobante: o.key ? 'chat:' + o.key : 'chat', estado, entregado_en: estado === 'Entregado' ? hoy() : null };
     S.ventas.push(venta); guardar();
     nota(e.id, 'nota', 'interno', 'Venta del chat: ' + u + (u === 1 ? ' perfume' : ' perfumes') + ' · ' + pesos(total));
     const ahoraE = POR_ID.get(e.id) || e;   // pagada → Ganado; si falta que pague, queda en "Falta pago" (y Claudio la sigue)
@@ -94,7 +98,7 @@ function formVentaRapida(e, o = {}) {
     else if (ahoraE.etapa !== 'Falta pago') moverEtapa(ahoraE, 'Falta pago');
     toast('Venta guardada: ' + pesos(total));
     if (o.alGuardar) o.alGuardar(venta); else ruta();
-  } }, h('label', {}, 'Perfumes', uni), h('label', {}, 'Total $', tot), h('label', {}, 'Estado', est), guardarB);
+  } }, h('label', {}, 'Perfumes', uni), h('label', {}, 'Total $', tot), h('div', { class: 'campo-estado' }, h('span', {}, 'Estado'), est), guardarB);
 }
 
 // lo que se le dijo en el chat, para prellenar la venta desde la conversación
@@ -143,4 +147,55 @@ function bloqueVentasChat(app) {
 function avisoVentaChat(e) {
   const v = ventasChat().pendientes.find(x => x.e.id === e.id);
   return v ? h('div', { class: 'card vc-caja' }, filaVentaChat(v, true)) : null;
+}
+
+/* "Vendido / Pagado" en cada chat (13/12, Joaquín: "en los chats tener una opción que parezca vendido o pagado, así podemos
+   ir llevando el control"). Arriba de la conversación, en el celu y en la compu:
+   - sin venta reciente → botón grande "Marcar vendido", que carga la venta ahí mismo (perfumes, total y si ya pagó);
+   - con venta reciente → se ve "Vendido y pagado" o "Vendido · falta pagar", y con un toque se marca pagada.
+   En la Bandeja, cada chat con venta reciente lleva su etiqueta ("Vendido" o "Falta pago"). */
+const VENTA_CHAT_DIAS = 45;   // una venta cuenta como "de este chat" si es de los últimos 45 días
+let vchFirma = '', vchMapa = new Map();
+function ventaDelChat(empId) {
+  const l = S.ventas || [], firma = l.length + ':' + l.map(v => v.estado).join('').length + ':' + ((l[l.length - 1] || {}).id || '');
+  if (firma !== vchFirma) {   // un mapa por contacto con su última venta (se rehace solo si cambian las ventas)
+    const desde = sumar(hoy(), -VENTA_CHAT_DIAS);
+    vchMapa = new Map();
+    for (const v of l) {
+      if (v.estado === 'Cancelado' || String(v.fecha || '') < desde || !v.empresa_id) continue;
+      const ya = vchMapa.get(v.empresa_id);
+      if (!ya || String(v.fecha).localeCompare(String(ya.fecha)) > 0 || (String(v.fecha) === String(ya.fecha) && String(v.id) > String(ya.id))) vchMapa.set(v.empresa_id, v);
+    }
+    vchFirma = firma;
+  }
+  return vchMapa.get(empId) || null;
+}
+const ventaPagada = v => !!v && COBRADA.includes(v.estado);
+function chipVentaChat(empId) {
+  const v = ventaDelChat(empId);
+  return v ? h('span', { class: 'chip ' + (ventaPagada(v) ? 'ok' : 'warn') }, ventaPagada(v) ? 'Vendido' : 'Falta pago') : null;
+}
+// hayAviso: el CRM ya detectó una venta en el chat y ofrece "Cargar" (entonces no se repite el botón)
+function estadoVentaChat(e, hayAviso) {
+  const v = ventaDelChat(e.id);
+  if (!v) {
+    if (hayAviso) return null;
+    const caja = h('div', { class: 'venta-chat' });
+    caja.append(h('button', { type: 'button', class: 'ok vender', 'aria-expanded': 'false', onclick: ev => {
+      ev.currentTarget.setAttribute('aria-expanded', 'true');
+      caja.replaceChildren(formVentaRapida(e, { ...ventaSugerida(e), estado: 'Para enviar' }));
+    } }, ico('cash', 20), ' Marcar vendido'));
+    return caja;
+  }
+  const pagada = ventaPagada(v), u = (v.items || []).reduce((a, i) => a + (+i.q || 0), 0);
+  const detalle = [u ? u + (u === 1 ? ' perfume' : ' perfumes') : '', pesos(v.total), fmtF(v.fecha)].filter(Boolean).join(' · ');
+  return h('div', { class: 'venta-chat' }, h('div', { class: 'venta-estado ' + (pagada ? 'ok' : 'warn'), role: 'status' },
+    h('div', { class: 'sp' }, h('b', {}, ico(pagada ? 'check' : 'clock', 18), pagada ? ' Vendido y pagado' : ' Vendido · falta pagar'), h('small', {}, detalle)),
+    pagada ? null : h('button', { type: 'button', class: 'ok', onclick: ev => {
+      ev.currentTarget.disabled = true;
+      v.estado = 'Para enviar'; guardar(); etapaSegunVenta(v);
+      nota(e.id, 'nota', 'interno', 'Pagó la venta del chat: ' + pesos(v.total));
+      toast('Marcada como pagada: ' + pesos(v.total)); ruta();
+    } }, ico('check', 16), ' Marcar pagado'),
+    h('a', { class: 'btn sec', href: '#/ventas' }, 'Ver')));
 }

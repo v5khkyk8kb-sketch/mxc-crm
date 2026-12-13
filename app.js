@@ -332,6 +332,7 @@ function ruta() {
   const [, v = 'hoy', arg] = location.hash.split('/');
   const misma = rutaPrevia === location.hash, y = window.scrollY; rutaPrevia = location.hash;   // misma pantalla (tocaste un botón): no saltar arriba
   ruta.misma = misma;   // las pantallas saben si recién se abrieron (la conversación baja hasta la respuesta solo al abrirla)
+  document.body.dataset.vista = v;   // el CSS sabe en qué pantalla estás (13/12: en el celu la Bandeja va sin la barra de arriba)
   if (window.marcarMenu) marcarMenu(v);
   const app = $('#app'); app.replaceChildren();
   (VISTAS[v] || vHoy)(app, arg); window.scrollTo(0, misma ? y : 0);

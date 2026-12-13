@@ -75,3 +75,11 @@
 @media(max-width:480px){
   .env-por{display:none}                         /* "Enviar por Instagram" → "Enviar": el canal ya está elegido al lado */
 }
+
+/* Bandeja en el celu sin la barra de arriba (13/12, Joaquín: "saques la parte de arriba en el celular nada más… así no hay
+   mucho ruido"). Queda desde "Bandeja" para abajo (filtros y lista); al menú se llega por la barra de abajo. Solo en la Bandeja:
+   en el chat la barra sigue, porque muestra con quién hablás. */
+@media(max-width:899px){
+  body[data-vista="bandeja"] #top{display:none}
+  body[data-vista="bandeja"] main{padding-top:calc(12px + env(safe-area-inset-top))}
+}

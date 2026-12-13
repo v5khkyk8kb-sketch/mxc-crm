@@ -167,3 +167,19 @@ button,.btn,a,summary,label,select{touch-action:manipulation}                   
 .visor-foto{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.92);padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 .visor-foto img{max-width:100vw;max-height:100%;object-fit:contain}
 .visor-foto .visor-cerrar{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.18);box-shadow:none;color:#fff}
+
+/* "Vendido / Pagado" en el chat (13/12) */
+.venta-chat{margin:8px 0}
+.venta-chat .vender{width:100%;min-height:48px;font-size:16px}
+.venta-estado{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:12px;border:1px solid var(--border)}
+.venta-estado .sp{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 200px}
+.venta-estado>button,.venta-estado>.btn{flex:0 0 auto}
+.venta-estado b{display:inline-flex;align-items:center;gap:6px}
+.venta-estado.ok{background:var(--ok-soft);border-color:var(--ok)}.venta-estado.ok b{color:var(--ok)}
+.venta-estado.warn{background:var(--warn-soft);border-color:var(--warn)}.venta-estado.warn b{color:var(--warn)}
+.chip.ok{color:var(--ok);border-color:var(--ok);background:var(--ok-soft)}
+.campo-estado{display:flex;flex-direction:column;gap:4px;grid-column:1/-1}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg>button{flex:1 1 0;min-width:96px;background:var(--surface-2);color:var(--brand);border-color:var(--border)}
+.seg>button[aria-checked="true"]{background:var(--brand);color:var(--on-brand);border-color:var(--brand)}
+.campo-estado>span{font-size:13px;color:var(--text-2)}
