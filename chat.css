@@ -1,0 +1,123 @@
+/* Chat tipo WhatsApp / Instagram (15/12, Joaquín: "quiero que el chat desde el celular, que se vea como un chat como instagram o
+   whatsapp, no tan robotico"). Se carga última.
+   - Burbujas (en todos los tamaños): el texto adelante y la hora chiquita adentro, abajo a la derecha (✓ si lo mandaste vos).
+     Las tuyas a la derecha en azul, las del cliente a la izquierda, y los mensajes seguidos van pegados como en Instagram.
+   - Celular: la conversación ocupa toda la pantalla. Arriba una barra fija (volver, cara, nombre, venta) y abajo la caja para
+     escribir, fija y redonda, con la tira de herramientas que se desliza. Sin la barra de abajo del CRM, como en WhatsApp. */
+
+:root,:root[data-theme=dark],:root:not([data-theme=light]){
+  --burb-in:#14223a;--burb-in-borde:rgba(79,195,247,.14);--burb-out:linear-gradient(135deg,#1a6fc4,#1259a8);--burb-out-txt:#fff;
+  --barra-chat:rgba(5,9,20,.9)}
+:root[data-theme=light]{--burb-in:#fff;--burb-in-borde:rgba(10,95,147,.16);--burb-out:linear-gradient(135deg,#1a6fc4,#1259a8);--burb-out-txt:#fff;--barra-chat:rgba(244,248,253,.94)}
+
+/* ---------- burbujas ---------- */
+.chat{gap:8px}
+.burbuja{position:relative;max-width:80%;padding:7px 12px;border-radius:18px;font-size:15.5px;line-height:1.38;
+  border:1px solid var(--burb-in-borde);background:var(--burb-in);color:var(--text);box-shadow:0 1px 1px rgba(0,0,0,.18);
+  -webkit-backdrop-filter:none;backdrop-filter:none}
+.burbuja.out{background:var(--burb-out);color:var(--burb-out-txt);border-color:transparent}
+.burbuja.int{max-width:92%;font-size:13.5px;background:var(--warn-soft);border:1px dashed var(--warn);color:var(--text);opacity:1;box-shadow:none}
+.burbuja.inferido{border-style:dashed}
+.burbuja .txt{white-space:pre-wrap}
+.burbuja .txt::after{content:"";display:inline-block;width:var(--meta-w,44px);height:1px}   /* lugar para la hora en el último renglón */
+.burbuja .meta{position:absolute;right:10px;bottom:5px;display:inline-flex;align-items:center;gap:2px;font-size:11px;line-height:1;color:var(--text-2);white-space:nowrap}
+.burbuja.out .meta{color:rgba(255,255,255,.82)}
+.burbuja .meta svg{width:14px;height:14px}
+.burbuja .nota-etq{display:flex;align-items:center;gap:4px;font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--warn);margin-bottom:2px}
+.burbuja .foto-chat{margin:-2px -7px 4px}
+.burbuja.solo-foto{padding:3px}
+.burbuja.solo-foto .foto-chat{margin:0}
+.burbuja.solo-foto .meta{right:9px;bottom:9px;padding:3px 6px;border-radius:8px;background:rgba(0,0,0,.5);color:#fff}
+/* tandas: mensajes seguidos del mismo lado pegados, con la esquina de ese lado casi recta (como Instagram) */
+.burbuja.g-med,.burbuja.g-fin{margin-top:-6px}
+.burbuja.in.g-ini{border-bottom-left-radius:6px}.burbuja.in.g-med{border-top-left-radius:6px;border-bottom-left-radius:6px}.burbuja.in.g-fin{border-top-left-radius:6px}
+.burbuja.out.g-ini{border-bottom-right-radius:6px}.burbuja.out.g-med{border-top-right-radius:6px;border-bottom-right-radius:6px}.burbuja.out.g-fin{border-top-right-radius:6px}
+.chat .dia-sep{font-weight:600;background:var(--surface-2);border:0;padding:3px 12px;margin:8px 0 4px;box-shadow:none}
+.sr{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+/* ---------- caja de respuesta de la conversación (en la compu queda parecida a la de antes) ---------- */
+.chat-cab{display:none}
+.envio-chat{display:flex;flex-direction:column;gap:8px}
+.chat-herr{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chat-herr>select{width:auto;flex:0 0 auto}
+.chat-herr .rapidas{display:contents}
+.chat-escribir{display:flex;gap:8px;align-items:flex-end}
+.chat-escribir textarea{flex:1 1 auto;min-width:0;margin:0;min-height:76px;resize:vertical}
+.chat-escribir .enviar{flex:0 0 auto}
+
+@media(max-width:899px){
+  /* pantalla completa: sin la barra de arriba ni la de abajo del CRM (se vuelve con la flecha o el gesto de atrás) */
+  body[data-vista="hilo"]{padding-bottom:0}
+  body[data-vista="hilo"] #top,body[data-vista="hilo"] #tabs{display:none}
+  body[data-vista="hilo"] main{padding-top:0;padding-bottom:0}
+  body[data-vista="hilo"] .der>.volver,body[data-vista="hilo"] .der>h2{display:none}
+  body[data-vista="hilo"] .der{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}
+
+  /* barra de arriba */
+  .chat-cab{display:flex;align-items:center;gap:2px;position:sticky;top:0;z-index:15;margin:0 -16px;
+    padding:calc(6px + env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) 6px max(4px,env(safe-area-inset-left));
+    background:var(--barra-chat);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-bottom:1px solid var(--border)}
+  .cab-volver{flex:0 0 44px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:50%;color:var(--brand)}
+  .cab-volver:active{background:var(--surface-2)}
+  .chat-cab button.cab-quien{flex:1 1 auto;min-width:0;min-height:48px;display:flex;align-items:center;justify-content:flex-start;gap:10px;padding:4px 6px 4px 0;
+    background:none;border:0;border-radius:14px;box-shadow:none;color:var(--text);font-weight:400;letter-spacing:normal;text-transform:none;text-align:left}
+  .chat-cab button.cab-quien::after,.chat-cab button.cab-venta::after{display:none}
+  .chat-cab button.cab-quien:active{transform:none;background:var(--surface-2)}
+  .cab-avatar{position:relative;flex:0 0 40px;width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    font-size:15px;font-weight:700;color:#fff;background:linear-gradient(135deg,hsl(var(--tono,200) 55% 46%),hsl(calc(var(--tono,200) + 40) 60% 32%))}
+  .cab-canal{position:absolute;right:-2px;bottom:-2px;width:15px;height:15px;border-radius:50%;border:2px solid var(--brand-strong)}
+  .c-whatsapp{background:#25d366}.c-instagram{background:linear-gradient(45deg,#f9a825,#e91e63 55%,#8e24aa)}.c-facebook{background:#1877f2}
+  .c-mercadolibre{background:#ffe600}.c-mail{background:#8da4c4}.c-tiktok{background:#111;box-shadow:inset 0 0 0 2px #25f4ee}.c-telefono{background:#3dffa3}
+  .cab-txt{display:flex;flex-direction:column;min-width:0;line-height:1.22}
+  .cab-txt b{font-size:16.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cab-txt small{font-size:12.5px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cab-txt small.warn{color:var(--warn);font-weight:600}
+  .cab-flecha{flex:0 0 auto;display:flex;color:var(--text-2);transform:rotate(90deg);transition:transform .2s var(--ease,ease)}
+  .cab-quien[aria-expanded="true"] .cab-flecha{transform:rotate(-90deg)}
+  .chat-cab button.cab-venta{flex:0 0 auto;min-height:38px;padding:6px 12px;gap:5px;border-radius:99px;font-size:13.5px;font-weight:700;letter-spacing:normal;text-transform:none;
+    background:var(--surface-2);color:var(--brand);border:1px solid var(--border);box-shadow:none}
+  .chat-cab button.cab-venta.ok{color:var(--ok);border-color:var(--ok);background:var(--ok-soft)}
+  .chat-cab button.cab-venta.warn{color:var(--warn);border-color:var(--warn);background:var(--warn-soft)}
+  .chat-cab button.cab-venta.ped{border-color:var(--brand)}
+  .chat-cab button.cab-venta>span{max-width:118px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  /* datos del cliente: plegados; se abren tocando el nombre */
+  .chat-info{display:none}
+  .chat-info.abierta{display:block;padding:10px 0 6px;border-bottom:1px solid var(--border);animation:infoBaja .18s ease-out}
+  body[data-vista="hilo"] .der>.venta-chat{display:none}   /* Pedido / Pagado van en la barra de arriba */
+
+  /* orden: mensajes, después lo que Claudio sugiere y la venta detectada (al lado de lo último que se dijo), y la caja */
+  .der>.chat{order:1;flex:1 0 auto;justify-content:flex-end;max-height:none;overflow:visible;margin:4px 0 8px;padding-top:4px}
+  .der>.vc-caja,.der>.card.aviso{order:2}
+  .der>.caja-resp{order:3}
+  .der>.card.aviso{margin:0 0 8px;padding:8px 12px;border-radius:16px}
+  .der>.card.aviso::after{display:none}
+  .der>.card.aviso .razon{font-size:13.5px;margin:4px 0 6px}
+  .der>.card.aviso>button{min-height:38px;padding:6px 14px;font-size:14px;border-radius:99px}
+  .burbuja{max-width:84%}
+
+  /* caja para escribir, fija abajo */
+  .der>.caja-resp{position:sticky;bottom:0;z-index:12;margin:0 -16px;padding:6px max(10px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));
+    border:0;border-top:1px solid var(--border);border-radius:0;background:var(--barra-chat);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:none}
+  .der>.caja-resp::after{display:none}
+  .envio-chat{gap:6px}
+  .chat-herr{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:6px;padding:1px 0 2px;margin:0 -2px}
+  .chat-herr::-webkit-scrollbar{display:none}
+  .chat-herr>*,.chat-herr>select,.chat-herr .rapidas>*{flex:0 0 auto}
+  .chat-herr select{min-height:36px;padding:4px 28px 4px 12px;font-size:14px!important;border-radius:99px;width:auto}
+  .chat-herr button{min-height:36px;padding:4px 12px;font-size:13.5px;border-radius:99px;box-shadow:none;text-transform:none;letter-spacing:normal;font-family:inherit}
+  .chat-herr button::after{display:none}
+  .chat-escribir{gap:8px}
+  .caja-resp .chat-escribir textarea{min-height:46px;max-height:168px;resize:none;border-radius:23px;padding:11px 16px;line-height:1.35;overflow-y:auto;background:var(--surface)}
+  .chat-escribir .enviar{flex:0 0 46px;width:46px;height:46px;min-height:46px;padding:0;border-radius:50%;font-size:0;letter-spacing:0;justify-content:center;gap:0}
+  .chat-escribir .enviar svg{width:22px;height:22px}
+  .chat-escribir .enviar.con-texto{flex:0 0 auto;width:auto;padding:0 16px;border-radius:23px;font-size:14px;letter-spacing:.02em;text-transform:none;gap:6px}
+  .envio-chat .directo{display:block;font-size:12px;line-height:1.35;margin:0 6px}
+  .envio-chat .directo:not(.importante),.envio-chat .directo:empty{display:none}
+  .envio-chat .directo.importante:not(.abierta){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}   /* un toque lo muestra entero */
+  .envio-chat .confirmar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 6px 6px 12px;font-size:14px;margin:0}
+  .envio-chat .confirmar .row{flex:0 0 auto;margin:0}
+  .envio-chat .confirmar button{min-height:38px;padding:6px 14px;border-radius:99px}
+}
+@keyframes infoBaja{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.chat-info.abierta{animation:none}.cab-flecha{transition:none}}

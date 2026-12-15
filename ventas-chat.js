@@ -331,7 +331,7 @@ function hojaVenta(e) {
   fondo.addEventListener('click', ev => { if (ev.target === fondo) cerrar(); });
   document.addEventListener('keydown', tecla, true);
   caja.append(h('h3', {}, e.nombre), panelVenta(e, { alTerminar: () => { cerrar(); ruta(); } }),
-    h('div', { class: 'row hoja-pie' }, h('a', { class: 'btn sec', href: '#/hilo/' + e.id, onclick: () => cerrar() }, 'Abrir el chat'), h('button', { type: 'button', class: 'sec', onclick: cerrar }, 'Cerrar')));
+    h('div', { class: 'row hoja-pie' }, location.hash === '#/hilo/' + e.id ? null : h('a', { class: 'btn sec', href: '#/hilo/' + e.id, onclick: () => cerrar() }, 'Abrir el chat'), h('button', { type: 'button', class: 'sec', onclick: cerrar }, 'Cerrar')));
   fondo.append(caja); document.body.append(fondo); caja.focus();
 }
 

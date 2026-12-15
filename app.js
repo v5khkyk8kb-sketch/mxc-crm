@@ -1002,7 +1002,7 @@ function actualizarConBorradores() {
   const foco = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.clave : null;
   hayNuevoSinPintar = false; avisoNuevos(null);
   const y = window.scrollY; ruta(); window.scrollTo(0, y);
-  document.querySelectorAll('textarea[data-clave]').forEach(t => { if (guardados[t.dataset.clave] != null) { t.value = guardados[t.dataset.clave]; t.dataset.editado = '1'; if (t.dataset.clave === foco) t.focus(); } });
+  document.querySelectorAll('textarea[data-clave]').forEach(t => { if (guardados[t.dataset.clave] != null) { t.value = guardados[t.dataset.clave]; t.dataset.editado = '1'; t._ajustar && t._ajustar(); if (t.dataset.clave === foco) t.focus(); } });
 }
 function activarTiempoReal() {
   let t = null;

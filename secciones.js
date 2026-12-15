@@ -453,7 +453,7 @@ function botonIA(e, ta) {
       const r = await fetch(CFG.url + '/functions/v1/claudio-borrador', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + tokenSes, apikey: CFG.key }, body: JSON.stringify({ empresa_id: e.id }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || 'Error ' + r.status);
-      if (j.borrador) ta.value = j.borrador;
+      if (j.borrador) { ta.value = j.borrador; ta._ajustar && ta._ajustar(); }
       info.replaceChildren(...[
         j.derivar ? h('div', { class: 'banner warn', role: 'alert' }, ico('bell', 18), h('div', {}, CL().nombre + ' sugiere que lo resuelvas vos: ' + (j.motivo || 'tema sensible') + '. El borrador es solo de contención.')) : null,
         j.razon ? h('small', {}, 'Por qué: ' + j.razon + (j.restantes != null ? ' · quedan ' + j.restantes + ' borradores hoy' : '')) : null].filter(Boolean));
@@ -625,7 +625,9 @@ async function enviarMail(e, ta, key, boton) {
     toast('Mail enviado a ' + e.email); ruta();
   } catch (err) { boton.disabled = false; alert('No se envió el mail:\n' + err.message); }
 }
-function bloqueEnvio(e, ta, canalPref, key, ia, extras = []) {
+// op.chat (la conversación, 15/12): armado como WhatsApp. Arriba una tira que se desliza (canal, Redactar con IA, respuestas rápidas)
+// y abajo la caja que crece sola mientras escribís, con el botón redondo de mandar al lado.
+function bloqueEnvio(e, ta, canalPref, key, ia, extras = [], op = {}) {
   ta.dataset.clave = e.id + '|' + String(key || 'hilo').split(':')[0];   // estable aunque llegue un mensaje nuevo (la clave del aviso cambia con la fecha)   // para conservar lo escrito si se actualiza la pantalla
   const canal = h('select', { 'aria-label': 'Canal de envío' }, ['whatsapp', 'instagram', 'facebook', 'mercadolibre', 'mail'].map(k => h('option', { value: k, selected: k === canalPara(e, canalPref) }, CANALES[k][0])));
   const conf = h('div', { 'aria-live': 'polite' });
@@ -637,7 +639,7 @@ function bloqueEnvio(e, ta, canalPref, key, ia, extras = []) {
   ta._asunto = () => asuntoI.value.trim() || 'MXC Perfumería';
   const aviso = h('small', { class: 'directo' });
   const pintar = () => { const [t1, t2] = directoML() ? ['Enviar', ' por Mercado Libre'] : directoWA() ? ['Enviar', ' por WhatsApp'] : directoMeta() ? ['Enviar', ' por ' + CANALES[canal.value][0]] : directoMail() ? ['Enviar mail', ''] : ['Copiar texto', ''];   // en el celular "por X" se oculta: el canal ya se ve al lado
-    enviar.replaceChildren(ico('next', 18), ' ' + t1, t2 ? h('span', { class: 'env-por' }, t2) : null); asuntoI.hidden = canal.value !== 'mail'; aviso.textContent = directoMail() ? 'Se manda directo desde el Gmail de MXC (ventas.mxcperfumeria) a ' + e.email + ', sin abrir tu correo.' : (canal.value === 'instagram' && !directoMeta()) ? 'Instagram no deja mandar el primer mensaje desde afuera de su app: se prepara el texto acá para que lo copies (no se abre ninguna app). Cuando te responda, ya podés contestarle desde acá.' : directoMeta() ? 'Se manda directo por ' + CANALES[canal.value][0] + ', sin salir del CRM. Solo se puede responder dentro de las 24 h desde el último mensaje del cliente.' : directoML() ?'Se manda directo a Mercado Libre, sin salir del CRM.' : directoWA() ? 'Se manda directo por WhatsApp, sin salir del CRM. Dentro de las 24 h desde que el cliente escribió va texto libre; fuera de esa ventana te ofrece plantillas.' : ''; };
+    enviar.replaceChildren(ico('next', 18), ' ' + t1, t2 ? h('span', { class: 'env-por' }, t2) : null); asuntoI.hidden = canal.value !== 'mail'; enviar.setAttribute('aria-label', t1 + t2); enviar.classList.toggle('con-texto', !directo()); aviso.classList.toggle('importante', !directo()); aviso.textContent = directoMail() ? 'Se manda directo desde el Gmail de MXC (ventas.mxcperfumeria) a ' + e.email + ', sin abrir tu correo.' : (canal.value === 'instagram' && !directoMeta()) ? 'Instagram no deja mandar el primer mensaje desde afuera de su app: se prepara el texto acá para que lo copies (no se abre ninguna app). Cuando te responda, ya podés contestarle desde acá.' : directoMeta() ? 'Se manda directo por ' + CANALES[canal.value][0] + ', sin salir del CRM. Solo se puede responder dentro de las 24 h desde el último mensaje del cliente.' : directoML() ?'Se manda directo a Mercado Libre, sin salir del CRM.' : directoWA() ? 'Se manda directo por WhatsApp, sin salir del CRM. Dentro de las 24 h desde que el cliente escribió va texto libre; fuera de esa ventana te ofrece plantillas.' : ''; };
   let espera = null;                    // envío directo en cuenta regresiva (se puede deshacer)
   const cancelarEspera = msg => { if (!espera) return; clearInterval(espera.t); espera = null; ta.disabled = false; canal.disabled = false; conf.replaceChildren(); pintar(); if (msg) toast(msg); };
   const directo = () => directoML() ? () => enviarML(e, ta, key, enviar) : directoWA() ? () => enviarWA(e, ta, key, enviar) : directoMeta() ? () => enviarMeta(e, canal.value, ta, key, enviar) : directoMail() ? () => enviarMail(e, ta, key, enviar) : null;
@@ -652,7 +654,7 @@ function bloqueEnvio(e, ta, canalPref, key, ia, extras = []) {
         if (!document.body.contains(enviar)) return cancelarEspera('Envío cancelado: cambiaste de pantalla');
         s--; cuenta.textContent = String(s); if (s <= 0) { const go = espera.fn; cancelarEspera(); go(); } }, 1000) };
       ta.disabled = true; canal.disabled = true;
-      enviar.replaceChildren(ico('next', 18), ' Mandar ya');
+      enviar.replaceChildren(ico('next', 18), ' Mandar ya'); enviar.classList.add('con-texto');
       conf.replaceChildren(h('div', { class: 'banner info confirmar', role: 'status', 'data-esperando': '1' },
         h('div', {}, 'Se manda a ', h('b', {}, e.nombre), ' por ' + nombreCanal + ' en ', cuenta, ' s.'),
         h('div', { class: 'row' }, h('button', { class: 'sec', type: 'button', onclick: () => cancelarEspera('Envío cancelado: el texto sigue acá') }, 'Deshacer'))));
@@ -666,6 +668,14 @@ function bloqueEnvio(e, ta, canalPref, key, ia, extras = []) {
   ta.addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey) && !ev.isComposing) { ev.preventDefault(); enviar.click(); } });
   const herr = [ia.boton, ...extras].filter(Boolean);
   const rapidas = typeof chipsRapidas === 'function' ? chipsRapidas(e, ta) : null;
+  if (op.chat) {
+    // la caja crece con el texto (de 1 a ~6 renglones), como en WhatsApp. _ajustar lo usan los que cargan texto sin teclear (borradores)
+    ta._ajustar = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 168) + 'px'; };
+    ta.addEventListener('input', ta._ajustar); ta.addEventListener('focus', ta._ajustar); setTimeout(ta._ajustar, 0);
+    aviso.addEventListener('click', () => aviso.classList.toggle('abierta'));   // en el celu la explicación va en 2 renglones; un toque la abre
+    return h('div', { class: 'envio envio-chat' }, asuntoI, conf, h('div', { class: 'chat-herr' }, canal, ...herr, rapidas), ia.info,
+      h('div', { class: 'chat-escribir' }, ta, enviar), aviso);
+  }
   return h('div', { class: 'envio' }, asuntoI, ta._etiqueta ? h('label', { class: 'envio-etq' }, ta._etiqueta) : null, ta, rapidas, ia.info, herr.length ? h('div', { class: 'ia-fila' }, herr) : null, h('div', { class: 'envio-fila' }, canal, enviar), aviso, conf);
 }
 const idAviso = a => 'av-' + a.key.replace(/[^a-z0-9]/gi, '_');
@@ -706,7 +716,7 @@ function vRama(app, id) {
   });
   if (perdido) arbol.append(paso('Perdido', 'actual', e.no_contactar_motivo));
   app.append(arbol);
-  if (hl) { app.append(h('h3', {}, 'Últimos movimientos')); hl.msgs.slice(0, 6).forEach(m => app.append(burbuja(m))); }
+  if (hl) { app.append(h('h3', {}, 'Últimos movimientos')); hl.msgs.slice(0, 6).forEach(m => app.append(burbuja(m, false, { multi: true }))); }
 }
 
 /* bandeja unificada */
@@ -773,6 +783,8 @@ const FOTO_URL = new Map();   // camino → { url, vence }
 function fotoChat(camino) {
   const img = h('img', { alt: 'Foto que mandaron por el chat', loading: 'lazy', decoding: 'async' });
   const caja = h('button', { type: 'button', class: 'foto-chat', 'aria-label': 'Ver la foto en grande', onclick: () => img.src && verFoto(img.src) }, img);
+  // celular: la foto tarda en llegar y empuja el chat para arriba; si estabas al final, se vuelve a bajar al último mensaje
+  img.addEventListener('load', () => { if (document.body.dataset.vista === 'hilo' && matchMedia('(max-width: 899px)').matches && innerHeight + scrollY >= document.documentElement.scrollHeight - 450) alFinalDelChat(); });
   const c = FOTO_URL.get(camino);
   if (c && c.vence > Date.now()) img.src = c.url;
   else if (db) db.storage.from('chat').createSignedUrl(camino, 3600).then(({ data, error }) => {
@@ -789,8 +801,27 @@ function verFoto(url) {
     h('button', { type: 'button', class: 'visor-cerrar', 'aria-label': 'Cerrar la foto', onclick: cerrar }, ico('x', 24)));
   document.body.append(capa); document.addEventListener('keydown', esc); capa.querySelector('.visor-cerrar').focus();
 }
-// soloHora: dentro de la conversación el día ya lo dice el separador ("Hoy", "Ayer"), así que cada mensaje lleva solo la hora
-const burbuja = (m, soloHora) => { const d = dirEf(m); return h('div', { class: 'burbuja ' + d }, h('small', {}, [soloHora === true ? horaDe(m.fecha) : cuando(m.fecha, true), (CANALES[m.canal] || [m.canal])[0], infer(m) ? 'recibido (inferido)' : d === 'in' ? 'recibido' : d === 'int' ? 'nota' : 'enviado'].filter(Boolean).join(' · ')), m.adjunto ? fotoChat(m.adjunto) : null, m.adjunto && SOLO_ADJ.test((m.resumen || '').trim()) ? null : h('div', {}, textoMsg(m.resumen, !!m.adjunto))); };
+// Burbuja de chat (15/12, Joaquín: "que se vea como un chat como instagram o whatsapp, no tan robotico"): primero el texto, y la hora
+// chiquita abajo a la derecha, adentro de la burbuja (con ✓ si lo mandaste vos). "recibido/enviado" ya lo dice el lado y el color.
+// soloHora: dentro de la conversación el día ya lo dice el separador ("Hoy", "Ayer"), así que cada mensaje lleva solo la hora.
+// op.multi: la conversación usa más de un canal → cada mensaje dice por cuál (WA, IG…). op.g: lugar en una tanda de mensajes seguidos
+// del mismo lado (g-ini, g-med, g-fin), para pegarlos como en Instagram.
+const CANAL_CORTO = { whatsapp: 'WA', instagram: 'IG', facebook: 'FB', mercadolibre: 'ML', mail: 'Mail', tiktok: 'TikTok', telefono: 'Llamada' };
+const burbuja = (m, soloHora, op = {}) => {
+  const d = dirEf(m), inf = infer(m), canalN = (CANALES[m.canal] || [m.canal])[0];
+  const hora = soloHora === true ? horaDe(m.fecha) : cuando(m.fecha, true);
+  const meta = [op.multi && d !== 'int' ? CANAL_CORTO[m.canal] || canalN : '', hora].filter(Boolean).join(' · ');
+  const quien = inf ? 'recibido (inferido)' : d === 'in' ? 'recibido' : d === 'int' ? 'nota' : 'enviado';
+  const soloFoto = !!m.adjunto && SOLO_ADJ.test((m.resumen || '').trim());
+  // --meta-w: lugar que se le deja a la hora al final del último renglón, para que el texto no le pase por encima (como en WhatsApp)
+  return h('div', { class: ['burbuja', d, inf && 'inferido', op.g, soloFoto && 'solo-foto'].filter(Boolean).join(' '), title: [cuando(m.fecha, true), canalN, quien].join(' · '),
+      style: '--meta-w:' + Math.round(meta.length * 6.4 + (d === 'out' ? 24 : 10)) + 'px' },
+    h('span', { class: 'sr' }, [hora, canalN, quien].join(' · ') + ': '),
+    d === 'int' ? h('b', { class: 'nota-etq' }, ico('receipt', 13), ' Nota interna') : null,
+    m.adjunto ? fotoChat(m.adjunto) : null,
+    soloFoto ? null : h('div', { class: 'txt' }, textoMsg(m.resumen, !!m.adjunto)),
+    h('span', { class: 'meta', 'aria-hidden': 'true' }, meta, d === 'out' ? ico('check', 14) : null));
+};
 // respuestas rápidas fijas: las guardadas de Instagram que aprobó Joaquín (ventas/respuestas-guardadas.md, 7/12/2026). Cortas a propósito.
 const PLANTILLAS = {
   'Hola': 'Buenas! 😊 Qué fragancia te interesaba?',
@@ -808,13 +839,17 @@ const PLANTILLAS = {
   'Por mayor': 'Por mayor salen $550 cada uno desde 8, mezclando las fragancias que quieras 📦 Para revender o para regalos?',
   'Gracias': 'Gracias por tu compra! 💙 Si después nos dejás una reseña en Google Maps nos re ayuda 🫶🏽' };
 // la conversación con separadores por día ("Hoy", "Ayer", "Martes 9/12"), como WhatsApp
-const conDias = msgs => {
-  const out = []; let prev = '';
-  for (const m of msgs) {
-    const k = fechaMsgLocal(m.fecha).slice(0, 10);
+// Mensajes seguidos del mismo lado, el mismo día y con menos de 10 min entre uno y otro van pegados (una "tanda").
+const conDias = (msgs, op = {}) => {
+  const out = [], dia = m => fechaMsgLocal(m.fecha).slice(0, 10), ms = m => Date.parse(fechaMsgLocal(m.fecha).replace(' ', 'T')) || 0;
+  const junto = (a, b) => !!a && !!b && dirEf(a) === dirEf(b) && dirEf(a) !== 'int' && dia(a) === dia(b) && Math.abs(ms(b) - ms(a)) <= 10 * 6e4;
+  let prev = '';
+  msgs.forEach((m, i) => {
+    const k = dia(m);
     if (/^\d{4}-\d{2}-\d{2}$/.test(k) && k !== prev) { out.push(h('div', { class: 'dia-sep', role: 'separator', 'aria-label': etiquetaDia(k) }, etiquetaDia(k))); prev = k; }
-    out.push(burbuja(m, true));
-  }
+    const a = junto(msgs[i - 1], m), b = junto(m, msgs[i + 1]);
+    out.push(burbuja(m, true, { multi: op.multi, g: a && b ? 'g-med' : a ? 'g-fin' : b ? 'g-ini' : '' }));
+  });
   return out;
 };
 // debajo del nombre: @usuario, teléfono, zona, si ya compró y desde cuándo escribe; y cuánto queda para contestarle desde acá
@@ -833,6 +868,32 @@ function datosHilo(e, hl) {
   const stock = stockChat(hl);   // de qué perfume habla y cuánto hay
   return partes.length || ventana || stock ? h('div', { class: 'hilo-datos' }, partes.length ? h('small', {}, partes.flatMap((p, i) => i ? [' · ', p] : [p])) : null, stock, ventana) : null;
 }
+/* Celular (15/12, "que se vea como un chat como instagram o whatsapp"): arriba una barra fija con la flecha para volver, la cara
+   (iniciales y el canal) y el nombre; tocando el nombre se abren o cierran los datos (teléfono, zona, compras, stock, Ficha, Rama,
+   Cotizar, Resuelto). A la derecha, la venta: muestra si pagó o el pedido y un toque abre Pedido / Pagado (la misma hoja de la Bandeja).
+   En la compu la barra no se ve: queda todo como antes. */
+let INFO_HILO = null;   // de qué conversación quedó abierto el panel de datos (así no se cierra cuando la pantalla se actualiza)
+function cabeceraHilo(e, hl, info, blq) {
+  const canal = hl && hl.ult && CANALES[hl.ult.canal] ? hl.ult.canal : '';
+  const hv = horasVentana(hl);
+  const sub = hv == null ? e.etapa : hv > 0 ? Math.min(24, Math.max(1, Math.round(hv))) + ' h para responder' : 'Pasaron las 24 h';
+  const ini = String(e.nombre || '').replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
+  const quien = h('button', { type: 'button', class: 'cab-quien', 'aria-controls': 'chat-info', 'aria-expanded': String(INFO_HILO === e.id),
+      'aria-label': e.nombre + ': ver o esconder sus datos', onclick: ev => {
+        const abrir = INFO_HILO !== e.id; INFO_HILO = abrir ? e.id : null;
+        info.classList.toggle('abierta', abrir); ev.currentTarget.setAttribute('aria-expanded', String(abrir));
+      } },
+    h('span', { class: 'cab-avatar', style: '--tono:' + ((e.id * 47) % 360), 'aria-hidden': 'true' }, ini, canal ? h('i', { class: 'cab-canal c-' + canal }) : null),
+    h('span', { class: 'cab-txt' }, h('b', {}, e.nombre), h('small', { class: hv != null && hv <= 6 ? 'warn' : '' }, sub)),
+    h('span', { class: 'cab-flecha', 'aria-hidden': 'true' }, ico('next', 16)));
+  let venta = null;
+  if (!blq && typeof hojaVenta === 'function') {
+    const v = ventaDelChat(e.id), p = pedidoDe(e), pagada = ventaPagada(v);
+    const [cls, icono, txt] = p ? [p.para <= hoy() ? 'warn' : 'ped', 'calendar', 'Pedido ' + pedidoCuando(p)] : v ? (pagada ? ['ok', 'check', 'Pagó'] : ['warn', 'clock', 'Falta pago']) : ['', 'cash', 'Venta'];
+    venta = h('button', { type: 'button', class: 'cab-venta ' + cls, 'aria-label': txt + ': marcar pedido o pago', onclick: () => hojaVenta(e) }, ico(icono, 16), h('span', {}, txt));
+  }
+  return h('div', { class: 'chat-cab' }, h('a', { class: 'cab-volver', href: '#/bandeja', 'aria-label': 'Volver a la Bandeja' }, ico('back', 22)), quien, venta);
+}
 function vHilo(app, id) {
   const e = POR_ID.get(+id); if (!e) return app.append(vacio('No encontré la conversación.', 'message', irA('#/bandeja', 'Volver a la Bandeja', false)));
   const wrap = h('div', { class: 'dos' }), der = h('div', { class: 'der' });
@@ -841,29 +902,35 @@ function vHilo(app, id) {
   // las 4 acciones en una sola fila (en el celular se desliza de costado en vez de ocupar dos renglones)
   const acciones = h('div', { class: 'row acciones-hilo' }, h('a', { class: 'btn sec', href: '#/empresa/' + e.id }, 'Ficha'), h('a', { class: 'btn sec', href: '#/rama/' + e.id }, 'Rama'), h('a', { class: 'btn sec', href: '#/cotizar/' + e.id }, 'Cotizar'));
   // "Vendido / Pagado" (13/12): bien a la vista arriba del chat, fuera de la fila que se desliza. Si el CRM ya detectó la venta
-  // en el chat, aparece su aviso con "Cargar" y no se repite el botón (ventas-chat.js → estadoVentaChat)
+  // en el chat, aparece su aviso con "Cargar" y no se repite el botón (ventas-chat.js → estadoVentaChat). En el celu va en la barra de arriba.
   const avisoV = !blq && typeof avisoVentaChat === 'function' ? avisoVentaChat(e) : null;
   const estadoV = !blq && typeof estadoVentaChat === 'function' ? estadoVentaChat(e, !!avisoV) : null;
-  der.append(volver('#/bandeja', 'Bandeja'), h('h2', {}, e.nombre), datosHilo(e, hl), h('div', {}, chips(e)), estadoV, avisoV, acciones);
+  const info = h('div', { class: 'chat-info' + (INFO_HILO === e.id ? ' abierta' : ''), id: 'chat-info' }, datosHilo(e, hl), h('div', {}, chips(e)), acciones);
+  der.append(volver('#/bandeja', 'Bandeja'), h('h2', {}, e.nombre), cabeceraHilo(e, hl, info, blq), info, estadoV, avisoV);
   $('#tit').textContent = e.nombre;   // arriba se ve con quién hablás aunque bajes hasta la respuesta
   if (blq) der.append(h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 20), h('div', {}, 'No contactar: ' + (e.no_contactar_motivo || '') + '. No se puede enviar.')));
   if (hl && hl.ultDir === 'in' && !blq) acciones.append(h('button', { class: 'sec', title: 'Atajo: e', onclick: () => resolverHilo(e.id, true) }, ico('check', 18), ' Resuelto ', h('span', { class: 'no-celu' }, '(no necesita respuesta)')));
   requestAnimationFrame(() => { const s = $('.izq .hilo.sel'); s && s.scrollIntoView({ block: 'nearest' }); });
   const avs = avisos().filter(a => a.emp === e.id && a.tipo !== 'Tarea vencida' && a.tipo !== 'Pago'), av = avs.find(a => a.key.startsWith('resp:')) || avs[0];   // el cobro se resuelve en Claudio/Ventas, no al contestar
   if (av && !blq) der.append(h('div', { class: 'card aviso p' + av.p }, chipP(av.p), h('p', { class: 'razon' }, ico('sparkles', 18), h('span', {}, av.razon)),
-    h('button', { class: 'sec', onclick: () => { ta.value = borrador(av); ta.focus(); } }, 'Usar borrador de ' + CL().nombre)));
-  const caja = h('div', { class: 'chat' }, msgs.length ? conDias(msgs) : vacio('Sin mensajes todavía. Escribí el primero abajo.', 'message'));
+    h('button', { class: 'sec', onclick: () => { ta.value = borrador(av); ta._ajustar && ta._ajustar(); ta.focus(); } }, 'Usar borrador de ' + CL().nombre)));
+  const caja = h('div', { class: 'chat' }, msgs.length ? conDias(msgs, { multi: !!hl && hl.canales.filter(c => c !== 'nota').length > 1 }) : vacio('Sin mensajes todavía. Escribí el primero abajo.', 'message'));
   der.append(caja); requestAnimationFrame(() => { caja.scrollTop = caja.scrollHeight; });   // lo último que dijo el cliente, a la vista
-  const ta = h('textarea', { rows: 3, placeholder: blq ? 'Bloqueado' : 'Escribí la respuesta', disabled: blq });
-  const plant = h('select', { disabled: blq, onchange: ev => { if (ev.target.value) ta.value = PLANTILLAS[ev.target.value]; ev.target.value = ''; } }, h('option', { value: '' }, 'Respuestas rápidas…'), Object.keys(PLANTILLAS).map(k => h('option', { value: k }, k)));
+  const ta = h('textarea', { rows: 1, placeholder: blq ? 'Bloqueado' : 'Escribí un mensaje', 'aria-label': 'Mensaje para ' + e.nombre, disabled: blq });
+  const plant = h('select', { disabled: blq, 'aria-label': 'Respuestas rápidas', onchange: ev => { if (ev.target.value) { ta.value = PLANTILLAS[ev.target.value]; ta._ajustar && ta._ajustar(); } ev.target.value = ''; } }, h('option', { value: '' }, 'Respuestas rápidas…'), Object.keys(PLANTILLAS).map(k => h('option', { value: k }, k)));
   const iaH = blq ? { boton: null, info: h('div') } : botonIA(e, ta);
   if (blq) der.append(h('div', { class: 'card caja-resp' }, ta));
-  else der.append(h('div', { class: 'card caja-resp' }, bloqueEnvio(e, ta, hl && hl.ult.canal, av && av.key, iaH, [plant]),
+  else der.append(h('div', { class: 'card caja-resp' }, bloqueEnvio(e, ta, hl && hl.ult.canal, av && av.key, iaH, [plant], { chat: true }),
     h('small', { class: 'ayuda-envio' }, (ML_DIRECTO ? 'WhatsApp, Instagram, Facebook y Mercado Libre se mandan' : 'WhatsApp, Instagram y Facebook se mandan') + ' directo desde acá, con 5 segundos para deshacer (Cmd+Enter o Ctrl+Enter en la compu). El mail también sale directo.' + (ML_DIRECTO ? '' : ' Mercado Libre por ahora se responde desde el sistema de Recover: te copia el texto.') + ' Si un canal no deja mandar desde acá, te explica por qué, copia el texto y podés registrar que lo mandaste.')));
-  // celular: al abrir la conversación baja directo a los últimos mensajes y la caja de respuesta (como WhatsApp).
+  // celular: al abrir la conversación baja directo al último mensaje (como WhatsApp); la caja de respuesta queda fija abajo.
   // Solo al abrirla: si la pantalla se actualiza mientras leés (mensaje nuevo, tocaste un botón), no te mueve.
-  if (!ruta.misma && matchMedia('(max-width: 899px)').matches) requestAnimationFrame(() => { const c = der.querySelector('.caja-resp'); if (c) c.scrollIntoView({ block: 'end' }); });
+  // y después de mandar un mensaje, baja hasta el que acabás de mandar (como WhatsApp)
+  ta._despues = () => { BAJAR_CHAT = true; };
+  if ((!ruta.misma || BAJAR_CHAT) && matchMedia('(max-width: 899px)').matches) requestAnimationFrame(alFinalDelChat);
+  BAJAR_CHAT = false;
 }
+let BAJAR_CHAT = false;
+const alFinalDelChat = () => window.scrollTo(0, document.documentElement.scrollHeight);
 
 /* mails */
 /* mails de gente que todavía no está cargada como empresa */
