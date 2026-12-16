@@ -44,6 +44,11 @@
 .chat-escribir{display:flex;gap:8px;align-items:flex-end}
 .chat-escribir textarea{flex:1 1 auto;min-width:0;margin:0;min-height:76px;resize:vertical}
 .chat-escribir .enviar{flex:0 0 auto}
+@media(min-width:900px){   /* compu (16/12): la caja para escribir a todo el ancho y el botón abajo a la derecha; al lado quedaba angosta */
+  .chat-escribir{flex-wrap:wrap}
+  .chat-escribir textarea{flex:1 1 100%}
+  .chat-escribir .enviar{margin-left:auto}
+}
 
 @media(max-width:899px){
   /* pantalla completa: sin la barra de arriba ni la de abajo del CRM (se vuelve con la flecha o el gesto de atrás) */
