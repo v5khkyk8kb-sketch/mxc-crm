@@ -343,3 +343,54 @@ function seccionStockLocal(app) {
     pintar();
   }).catch(err => zona.replaceChildren(h('div', { class: 'banner bad' }, err.message)));
 }
+
+/* Links de pago (16/12, Joaquín): "una sección en el CRM que sea donde estén todos los links de Mercado Pago… envíos dentro de
+   Montevideo: un perfume con el envío, 2 perfumes que ya tienen envío gratis, 3 perfumes… y otra sección… interior… Que se pueda
+   copiar para el que nos responde los mensajes directamente ahí en el CRM… abajo de la bandeja".
+   Los links los crea la función pedido-web (acción 'links') con los mismos precios que la web más $50 de recargo por link ("Con
+   recargo" → "50 pesos", 16/12); se guardan y se rehacen
+   solos cuando cambia el precio (1/1). Acá solo se copian: el CRM no abre ninguna app. Un pago por estos links entra "sin asignar"
+   y se asigna a su venta en Ventas → Pagos de Mercado Pago. */
+let LINKS_PAGO = null;
+async function pedirLinksPago(forzar) {
+  const r = await fetch(CFG.url + '/functions/v1/pedido-web', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await tokenSesion(), apikey: CFG.key }, body: JSON.stringify({ accion: 'links', forzar: !!forzar }) });
+  const j = await r.json().catch(() => ({ ok: false, error: 'Mercado Pago no respondió (' + r.status + ')' }));
+  if (!j.ok) throw new Error(j.error || 'No pude traer los links');
+  return (LINKS_PAGO = j);
+}
+const ZONAS_LINK = [
+  ['cadete', 'Montevideo, Ciudad de la Costa y Las Piedras', 'Envío por cadete: $200 con 1 perfume, gratis desde 2.'],
+  ['interior', 'Interior', 'El envío por agencia lo paga el cliente al retirar: no va en el link.']];
+const mensajeLink = link => 'Te paso el link para pagar con Mercado Pago: ' + link + '\nApenas se acredita te aviso y coordinamos la entrega 🙌';
+function vLinks(app) {
+  app.append(volver('#/bandeja', 'Bandeja'), h('h2', {}, 'Links de pago'),
+    h('p', { class: 'intro' }, 'Links de Mercado Pago listos para pasar en los chats. Elegí la zona y cuántos perfumes lleva, y copiá el link o el mensaje con el link.'));
+  const zona = h('div', { 'aria-live': 'polite' }, esqueleto(3));
+  app.append(zona);
+  if (!db || !CFG.url) return zona.replaceChildren(vacio('Los links aparecen cuando el CRM está conectado a la base.', 'cash'));
+  const tarjeta = l => h('div', { class: 'card link-pago' },
+    h('div', { class: 'row' }, h('div', { class: 'sp' }, h('b', {}, l.n + (l.n === 1 ? ' perfume' : ' perfumes')),
+      h('small', {}, (l.n > 1 ? l.n + ' × ' : '') + pesos(l.unidad) + (l.envio ? ' + ' + pesos(l.envio) + ' de envío' : l.zona === 'cadete' ? ' · envío gratis' : ' · envío en la agencia') + (l.recargo ? ' + ' + pesos(l.recargo) + ' de recargo' : ''))),
+      h('b', { class: 'link-monto' }, pesos(l.monto))),
+    h('div', { class: 'row link-acciones' },
+      h('button', { type: 'button', onclick: () => copiarTexto(mensajeLink(l.link), 'Mensaje con el link copiado') }, 'Copiar mensaje'),
+      h('button', { type: 'button', class: 'sec', onclick: () => copiarTexto(l.link, 'Link copiado') }, 'Copiar link')));   // sin el ícono de "link": parece que abre otra pestaña y solo copia
+  const pintar = j => {
+    if (!document.body.contains(zona)) return;
+    const promo = typeof enPromo === 'function' && enPromo();
+    zona.replaceChildren(
+      ...ZONAS_LINK.map(([k, tit, sub]) => h('section', { class: 'links-zona', 'aria-label': tit }, h('h3', {}, tit), h('small', { class: 'directo' }, sub),
+        ...j.links.filter(l => l.zona === k).sort((a, b) => a.n - b.n).map(tarjeta))),
+      h('small', { class: 'directo' }, (promo ? 'Precios de diciembre (' + pesos(j.unidad) + ' cada uno). El 1/1 los links se rehacen solos con el precio nuevo. ' : 'Precio: ' + pesos(j.unidad) + ' cada uno. ')
+        + (j.recargo ? 'Incluyen ' + pesos(j.recargo) + ' de recargo por pagar con Mercado Pago (en la web no hay recargo). ' : 'Sin recargo. ') + 'Cuando alguien paga con uno de estos links te llega el aviso "PAGO SIN ASIGNAR": lo asignás a su venta en Ventas → Pagos de Mercado Pago.'),
+      h('div', { class: 'row' }, h('button', { type: 'button', class: 'sec', onclick: async ev => {
+        if (!confirm('¿Crear links nuevos? Los de ahora siguen andando, pero conviene pasar los nuevos.')) return;
+        const b = ev.currentTarget; b.disabled = true; zona.setAttribute('aria-busy', 'true');
+        try { pintar(await pedirLinksPago(true)); toast('Links nuevos listos'); } catch (err) { b.disabled = false; toast(err.message); } finally { zona.removeAttribute('aria-busy'); }
+      } }, 'Volver a crear los links')));
+  };
+  const enMano = LINKS_PAGO && typeof precioUnidad === 'function' && LINKS_PAGO.unidad === precioUnidad(hoy());
+  if (enMano) return pintar(LINKS_PAGO);
+  pedirLinksPago(false).then(pintar).catch(err => zona.replaceChildren(h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 20), h('div', {}, 'No pude traer los links: ' + err.message))));
+}
+Object.assign(VISTAS, { links: vLinks });

@@ -230,3 +230,11 @@ button,.btn,a,summary,label,select{touch-action:manipulation}                   
 .web-origen-fila b{overflow-wrap:anywhere;min-width:0}
 .web-origen-fila span{color:var(--text-2);font-size:14px;white-space:nowrap}
 .web-origen>small{margin-top:8px}
+/* Links de pago (16/12): por zona, una tarjeta por cantidad con los dos botones para copiar */
+.links-zona{margin-bottom:8px}
+.links-zona>small{display:block;margin:-4px 0 6px}
+.link-pago{padding:12px 14px}
+.link-monto{font-size:20px;white-space:nowrap}
+.link-acciones{margin-top:8px;flex-wrap:wrap}
+.link-acciones>button{flex:1 1 0;min-width:0;white-space:nowrap;padding-left:10px;padding-right:10px}
+.link-acciones{flex-wrap:nowrap;gap:8px}
