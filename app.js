@@ -119,6 +119,9 @@ function guardar() {
   if (db) sincronizar();
 }
 /* --- Supabase: se sube solo lo que cambió (tareas, mensajes, cotizaciones, ventas, config) --- */
+// de dónde vino una venta de la página (16/12, Joaquín: "sí, armalo"): "instagram / historia / diciembre", o solo el sitio que la trajo
+// ("www.google.com"). La guarda pedido-web en ventas.procedencia; el CRM solo la lee (no está en COLS, así nunca la pisa).
+const vinoDe = v => { const p = v && v.procedencia; if (!p || typeof p !== 'object') return ''; return [p.fuente, p.medio, p.campana].filter(Boolean).join(' / ') || p.ref || ''; };
 const COLS = {
   tareas: ['empresa_id', 'tipo', 'titulo', 'detalle', 'canal', 'vence', 'hora', 'hecha', 'auto'],
   mensajes: ['empresa_id', 'canal', 'direccion', 'fecha', 'resumen'],
@@ -769,7 +772,7 @@ function vVentas(app, arg) {
   if (!S.ventas.length) app.append(vcMes.length ? vacio('Todavía no hay ventas cargadas. Cargá las de los chats de arriba con un toque, o desde la conversación → Venta.', 'cash')
     : vacio('Todavía no hay ventas. Se cargan desde la conversación → Venta, o desde la ficha del cliente → Cotizar.', 'cash', irA('#/contactos', 'Buscar un cliente para cotizar', false)));
   const tarjetaVenta = v => h('div', { class: 'card' },
-    h('div', { class: 'row' }, h('div', { class: 'sp' }, h('b', {}, v.cliente), h('small', {}, [fmtF(v.fecha), v.ciudad, v.pago].filter(Boolean).join(' · '))), h('b', {}, pesos(v.total))),
+    h('div', { class: 'row' }, h('div', { class: 'sp' }, h('b', {}, v.cliente), h('small', {}, [fmtF(v.fecha), v.ciudad, v.pago, vinoDe(v) && 'vino de ' + vinoDe(v)].filter(Boolean).join(' · '))), h('b', {}, pesos(v.total))),
     h('small', {}, resumenItems(v.items) + (typeof detalleGanancia === 'function' ? detalleGanancia(v) : v.ganancia != null ? ' · ganancia ' + pesos(v.ganancia) : '')),
     typeof cobroVenta === 'function' ? cobroVenta(v) : null,
     h('div', { class: 'row' }, h('select', { 'aria-label': 'Estado de la venta', onchange: ev => { const antes = v.estado; if (ev.target.value === 'Cancelado' && !confirm('¿Cancelar la venta de ' + v.cliente + ' por ' + pesos(v.total) + '? Vuelve el stock y deja de contar en los números.')) { ev.target.value = antes; return; } v.estado = ev.target.value; if (v.estado === 'Entregado' && !v.entregado_en) v.entregado_en = hoy(); guardar(); toast('Estado: ' + v.estado); etapaSegunVenta(v); if (typeof avisarEstadoVenta === 'function') avisarEstadoVenta(v, antes); ruta(); } }, ESTADOS_VENTA.map(x => h('option', { value: x, selected: x === v.estado }, x))),

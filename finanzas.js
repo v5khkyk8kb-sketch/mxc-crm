@@ -91,6 +91,17 @@ function seccionCanalesVenta(app) {
   app.append(h('div', { class: 'card gpp' }, h('table', {}, h('thead', {}, h('tr', {}, ['Canal', 'Ventas', 'Vendido', '% del total', 'Ganancia'].map(t => h('th', {}, t)))),
     h('tbody', {}, filas.map(([c, f]) => h('tr', {}, h('td', {}, NOM_CANAL[c] || c.replace(/_/g, ' ')), h('td', {}, f.n), h('td', {}, pesos(f.t)), h('td', {}, tot ? Math.round(f.t / tot * 100) + '%' : '—'), h('td', {}, pesos(f.gan)))))),
     h('small', {}, 'Canal = por donde el cliente te escribió por primera vez (si no hay mensajes, el origen de su ficha).')));
+  // las de la página (16/12): de dónde llegó cada una (Instagram, una historia, Google…), según el link por el que entró
+  const web = l.filter(v => String(v.externo_id || '').startsWith('web:'));
+  if (!web.length) return;
+  const w = {};
+  for (const v of web) { const k = vinoDe(v) || '', f = w[k] || (w[k] = { n: 0, t: 0 }); f.n++; f.t += +v.total || 0; }
+  const totW = web.reduce((a, v) => a + (+v.total || 0), 0), filasW = Object.entries(w).sort((a, b) => (a[0] === '') - (b[0] === '') || b[1].t - a[1].t);
+  // en renglones y no en tabla: en el celular se lee entero sin deslizar de costado
+  app.append(h('h3', {}, 'Ventas de la página: de dónde llegaron'), h('div', { class: 'card web-origen' },
+    ...filasW.map(([k, f]) => h('div', { class: 'row web-origen-fila' }, h('b', { class: 'sp' }, k || 'Sin dato'),
+      h('span', {}, f.n + (f.n === 1 ? ' venta · ' : ' ventas · ') + pesos(f.t) + (totW ? ' · ' + Math.round(f.t / totW * 100) + '%' : '')))),
+    h('small', {}, 'Sale del link por el que entraron a la página (por ejemplo, el de una historia de Instagram). "Sin dato": entraron directo o compraron antes del 16/12.')));
 }
 
 /* ---- Lo que puede entrar: pedidos y presupuestos abiertos, y la tasa REAL de cierre de las cotizaciones ---- */

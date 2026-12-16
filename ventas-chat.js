@@ -367,7 +367,7 @@ function bloqueWeb(app) {
     const estado = pagada ? ['ok', 'Pagó por la web: coordiná la entrega'] : transf ? ['warn', 'Transferencia a confirmar'] : ['', 'Esperando el pago (Mercado Pago, Abitab o RedPagos)'];
     return h('div', { class: 'card web-fila' },
       h('div', { class: 'row' }, h('a', { class: 'sp', href: v.empresa_id ? '#/empresa/' + v.empresa_id : '#/ventas' }, h('b', {}, v.cliente)), h('b', {}, pesos(v.total))),
-      h('small', {}, [items(v), v.entrega, [v.direccion, v.ciudad].filter(Boolean).join(', '), v.telefono].filter(Boolean).join(' · ')),
+      h('small', {}, [items(v), v.entrega, [v.direccion, v.ciudad].filter(Boolean).join(', '), v.telefono, vinoDe(v) && 'vino de ' + vinoDe(v)].filter(Boolean).join(' · ')),
       h('div', { class: 'row rt-acciones' }, h('span', { class: 'chip ' + estado[0] }, estado[1]),
         !pagada && transf ? h('button', { type: 'button', class: 'ok', onclick: ev => {
           if (!confirm('¿Ya viste los ' + pesos(v.total) + ' de ' + v.cliente + ' en la cuenta?')) return;

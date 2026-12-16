@@ -36,6 +36,9 @@
   /* retargeting: "Copiar mensaje" y "Ya lo mandé" lado a lado */
   .rt-acciones{flex-wrap:nowrap}
   .rt-acciones>button{flex:1 1 0;min-width:0;padding:8px 10px}
+  /* Hoy → Pedidos de la web: "Llegó la plata" en un renglón (si no entra al lado del estado, baja abajo) — 16/12 */
+  .web-fila .rt-acciones{flex-wrap:wrap}
+  .web-fila .rt-acciones>button{flex:1 0 auto;white-space:nowrap}
 
   /* períodos (Embudo) en una sola fila */
   .emb-periodo{flex-wrap:nowrap;gap:6px}

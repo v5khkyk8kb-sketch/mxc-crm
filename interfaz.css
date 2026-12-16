@@ -224,3 +224,9 @@ button,.btn,a,summary,label,select{touch-action:manipulation}                   
 /* Hoy → Pedidos de la web (13/12) */
 .web-caja{display:flex;flex-direction:column;gap:8px;border-color:var(--ok)}
 .web-fila small{color:var(--text-2);overflow-wrap:anywhere}
+/* Ventas → de dónde llegaron las de la página (16/12) */
+.web-origen{display:flex;flex-direction:column;gap:0}
+.web-origen-fila{padding:8px 0;border-bottom:1px solid var(--border);gap:10px;flex-wrap:wrap}
+.web-origen-fila b{overflow-wrap:anywhere;min-width:0}
+.web-origen-fila span{color:var(--text-2);font-size:14px;white-space:nowrap}
+.web-origen>small{margin-top:8px}
