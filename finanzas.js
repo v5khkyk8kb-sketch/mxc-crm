@@ -48,7 +48,7 @@ function seccionGastos(app) {
       h('b', { class: 'sp', style: 'text-align:center' }, mesNombre(ym)),
       h('button', { class: 'sec', type: 'button', 'aria-label': 'Mes siguiente', disabled: ym >= hoy().slice(0, 7), onclick: () => { GASTOS_MES = mesMover(GASTOS_MES, 1); pintar(); } }, '›'));
     const bCont = h('button', { class: 'sec', type: 'button', onclick: () => exportarMesContador(ym) }, ico('download', 18), ' Planilla del mes para el contador');
-    zona.replaceChildren(h('div', { class: 'card' }, nav,
+    zona.replaceChildren(h('div', { class: 'card gastos-card' }, nav,
       h('div', { class: 'kpis' }, kpi(pesos(gan), 'ganancia de las ventas'), kpi(pesos(gasto), 'gastos'), kpi(pesos(neto), 'resultado neto', neto >= 0 ? 'ok' : 'bad')),
       sinCosto ? h('small', {}, sinCosto + (sinCosto === 1 ? ' venta' : ' ventas') + ' sin costo cargado no suman a la ganancia.') : null,
       porCat.length ? h('small', {}, porCat.map(([c, t]) => c + ' ' + pesos(t)).join(' · ')) : null,
@@ -169,3 +169,13 @@ function exportarMesContador(ym) {
   const csv = 'sep=;\n' + filas.map(f => f.map(esc).join(';')).join('\n');
   h('a', { href: URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' })), download: 'mxc-' + ym + '-contador.csv' }).click();
 }
+
+/* Gastos como sección propia del menú (17/12, Joaquín: "quiero que haya una sección en el crm que sea para anotar gastos, una sección
+   solo para eso"). Es la misma pieza de antes (anotar, ver el mes, borrar, planilla para el contador), ahora con su lugar. */
+function vGastos(app) {
+  app.append(volver('#/ventas', 'Ventas'), h('h2', {}, 'Gastos'),
+    h('p', { class: 'intro' }, 'Anotá acá todo lo que gastás: publicidad, envíos, sueldos, apps… Abajo ves cuánto ganaste en el mes con las ventas, cuánto gastaste y lo que te queda.'));
+  if (!db) return app.append(vacio('Los gastos se anotan cuando el CRM está conectado a la base.', 'receipt'));
+  seccionGastos(app);
+}
+Object.assign(VISTAS, { gastos: vGastos });

@@ -2,7 +2,7 @@
    - "Cobrar con Mercado Pago": crea el link de pago de ESA venta (función mercadopago) y lo manda por WhatsApp o lo copia.
      Cuando el cliente paga, la venta pasa sola a "Para enviar" con la comisión descontada de la ganancia (y avisa por Telegram).
    - "Pagos de Mercado Pago": lo que entró a la cuenta en los últimos 30 días; los que no vienen de un link se asignan a mano.
-   La ganancia: total − costo de los perfumes ($140 c/u) − lo que te cuesta la entrega − comisión de ML o MP. */
+   La ganancia: total − costo de los perfumes ($210,06 c/u) − lo que te cuesta la entrega − Bruno $50 si se cerró por chat − comisión de ML o MP. */
 let PAGOS_MP = null;
 const mpLlamar = async cuerpo => {
   const r = await fetch(CFG.url + '/functions/v1/mercadopago', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await tokenSesion(), apikey: CFG.key }, body: JSON.stringify(cuerpo) });
@@ -46,7 +46,7 @@ async function ventaConLink(e, C, r, boton) {
 // línea de ganancia con su desglose
 function detalleGanancia(v) {
   if (v.ganancia == null) return v.costo == null ? ' · ganancia: falta el costo de algún producto' : '';
-  return ' · ganancia ' + pesos(v.ganancia) + ' (costo ' + pesos(v.costo || 0) + (v.comision ? ', comisión ' + pesos(v.comision) : '') + ')';
+  return ' · ganancia ' + pesos(v.ganancia) + ' (costo ' + pesos(v.costo || 0) + (esVentaChat(v) ? ', incluye Bruno ' + pesos(COSTO_BRUNO) : '') + (v.comision ? ', comisión ' + pesos(v.comision) : '') + ')';
 }
 
 // bloque de cobro de una venta (en la tarjeta de Ventas): Mercado Pago + comprobante de transferencia
@@ -176,7 +176,7 @@ function seccionPagosMP(app) {
 }
 
 /* Ganancia por producto (7/12): cuánto deja cada producto. El total de cada venta (con descuento) y su comisión se reparten
-   entre sus productos según el precio de lista. Costo: el de la tabla de productos ($140 por perfume). */
+   entre sus productos según el precio de lista. Costo: el de la tabla de productos ($210,06 por perfume desde el 17/12). */
 // título de una publicación de Mercado Libre → perfume de MXC (sin acentos ni mayúsculas). Igual que producto_de_titulo (conexión 21):
 // sin producto si no es un perfume (desodorante, vasos, combos…) o si el título nombra dos perfumes.
 const productoDeTitulo = t => { t = String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();

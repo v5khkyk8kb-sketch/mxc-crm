@@ -38,6 +38,8 @@
   .rt-acciones>button{flex:1 1 0;min-width:0;padding:8px 10px}
   /* Hoy → Pedidos de la web: "Llegó la plata" en un renglón (si no entra al lado del estado, baja abajo) — 16/12 */
   .web-fila .rt-acciones{flex-wrap:wrap}
+  /* Gastos (17/12): los montos en un renglón aunque sean de 5 cifras ("$6.126" se partía en dos) */
+  .gastos-card .kpi b{font-size:clamp(15px,4.6vw,22px);white-space:nowrap}
   .web-fila .rt-acciones>button{flex:1 0 auto;white-space:nowrap}
 
   /* períodos (Embudo) en una sola fila */

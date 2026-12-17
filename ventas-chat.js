@@ -88,7 +88,7 @@ function formVentaRapida(e, o = {}) {
     const u = Math.max(1, Math.round(+uni.value) || 1), total = +String(tot.value).replace(/[^\d]/g, '');
     if (!total) { tot.focus(); return toast('Poné el total que cobraste'); }
     guardarB.disabled = true;
-    const costo = u * PRODUCTOS[0].cu;   // $140 por perfume (el mismo costo que usa Cotizar); la entrega no figura en el chat
+    const costo = u * PRODUCTOS[0].cu + COSTO_BRUNO;   // perfumes ($210,06 c/u, el mismo costo que usa Cotizar) + Bruno $50; la entrega no figura en el chat
     const venta = { id: 'v' + Date.now(), empresa_id: e.id, fecha, cliente: e.nombre, telefono: e.telefono || '', direccion: e.direccion || '', ciudad: e.localidad || e.departamento || '',
       items: [{ c: null, q: u, n: 'Perfume (venta del chat, sin elegir)' }], total, pago: o.pago || '', entrega: '', costo, ganancia: total - costo,
       comprobante: o.key ? 'chat:' + o.key : 'chat', estado, entregado_en: estado === 'Entregado' ? hoy() : null };

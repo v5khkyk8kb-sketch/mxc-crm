@@ -45,10 +45,13 @@ const PRECIO = {
   recompra: 10 };                          // % para quien ya compró (desde el 27/10)
 const precioUnidad = (fecha = hoy()) => String(fecha).slice(0, 10) <= PRECIO.promoHasta ? PRECIO.promo : PRECIO.lista;
 const enPromo = (fecha = hoy()) => precioUnidad(fecha) < PRECIO.lista;
+// costos reales (17/12, Joaquín: "8006 los 100… el perfume en sí, no solo el frasco, nos sale 130" → "1 sí, 2 venta"): cada perfume
+// $210,06 (frasco $80,06 + perfume $130) y Bruno $50 por cada venta cerrada por chat. Los mismos que usa la base (conexión 41).
+const COSTO_PERFUME = 210.06, COSTO_BRUNO = 50;
 const PRODUCTOS = [
   ['MXC-INV', 'MXC Invictus', 'Hombre'], ['MXC-PHA', 'MXC Phantom', 'Hombre'], ['MXC-SAU', 'MXC Sauvage', 'Hombre'], ['MXC-POL', 'MXC Polo Blue', 'Hombre'],
   ['MXC-OLY', 'MXC Olympéa', 'Mujer'], ['MXC-MYW', 'MXC My Way', 'Mujer'], ['MXC-LVB', 'MXC La Vie Est Belle', 'Mujer'], ['MXC-212', 'MXC 212 VIP Rosé', 'Mujer']
-].map(([c, n, g]) => ({ c, n, g, cat: 'perfume', cu: 140, get p() { return precioUnidad(); } }));   // p = precio de hoy (pasa solo a $990 el 1/1/2027); costo $140
+].map(([c, n, g]) => ({ c, n, g, cat: 'perfume', cu: COSTO_PERFUME, get p() { return precioUnidad(); } }));   // p = precio de hoy (pasa solo a $990 el 1/1/2027); costo COSTO_PERFUME
 const PROD = Object.fromEntries(PRODUCTOS.map(p => [p.c, p]));
 const PAGOS = ['Transferencia', 'Abitab/RedPagos', 'Link de Mercado Pago (con recargo)', 'POS al recibir (solo zona cadete, crédito sin recargo)'];   // sin efectivo
 const ENTREGAS = ['Cadete (Montevideo, Ciudad de la Costa, Las Piedras)', 'Interior por agencia (paga el cliente)', 'Retiro en El Pinar (Animal Club)'];
@@ -59,6 +62,8 @@ const pesos = n => '$' + Math.round(n).toLocaleString('es-UY');
 const ENVIO_CADETE = 200, ENVIO_GRATIS_DESDE = 2;
 const envioDe = (entrega, unidades) => /^Cadete/.test(entrega || '') && unidades < ENVIO_GRATIS_DESDE ? ENVIO_CADETE : 0;
 // Lo que te cuesta a vos cada entrega (para la ganancia): cadete $183, despacho por agencia $70, retiro en el local $25 de atención.
+// lo que cuesta atender una venta cerrada por chat: Bruno, $50 (las de la web y Mercado Libre no). Igual que costo_atencion en la base (conexión 41)
+const esVentaChat = v => !String(v.externo_id || '').startsWith('web:') && !/mercado ?libre/i.test(v.pago || '') && !/^(o|ml)[:_]/i.test(String(v.externo_id || ''));
 const costoEntrega = entrega => /^Cadete/.test(entrega || '') ? 183 : /^Interior/.test(entrega || '') ? 70 : /^Retiro/.test(entrega || '') ? 25 : 0;
 // "ya compró" = tiene una compra pagada (o la marca de cliente). El pedido que todavía debe no cuenta: si no, al volver a cotizarlo le daría el 10%
 const yaCompro = e => !!e && (!!e.cliente || (S.ventas || []).some(v => v.empresa_id === e.id && COBRADA.includes(v.estado)));
@@ -77,7 +82,7 @@ function calcular(items, descManual, entrega, e) {
   const bruto = lineas.reduce((a, l) => a + l.sub, 0), descMonto = Math.round(bruto * desc / 100), envio = lineas.length ? envioDe(entrega, unidades) : 0;
   return { lineas, unidades, mayorista, pu, auto, desc, bruto, descMonto, envio, total: bruto - descMonto + envio };
 }
-function costoDe(items) { let c = 0; for (const i of items || []) { const p = PROD[i.c]; if (p) c += p.cu * i.q; } return c; }   // UYU: $140 por perfume
+function costoDe(items) { let c = 0; for (const i of items || []) { const p = PROD[i.c]; if (p) c += p.cu * i.q; } return c; }   // UYU: COSTO_PERFUME ($210,06) por perfume
 const KEY = 'mxc-crm-v1';
 const $ = s => document.querySelector(s);
 let seed, S; // seed = datos migrados; S = cambios locales
@@ -723,7 +728,7 @@ function registrarVenta(e, C, r, sinIr) {   // sinIr: la usa "Venta + link de Me
   const totalTxt = prompt('Total cobrado (pesos):', Math.round(r.total)); if (totalTxt === null) return;
   const limpio = String(totalTxt).replace(/[^\d.,]/g, ''), total = totalTxt.trim() ? +(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(limpio) ? limpio.replace(/\./g, '').replace(',', '.') : limpio.replace(',', '.')) : r.total;   // acepta $3.950, 3950 o 3950,50
   if (!isFinite(total) || total <= 0) return toast('Total inválido');
-  const costo = costoDe(C.items) + costoEntrega(C.entrega);   // perfumes ($140 c/u) + lo que te cuesta la entrega (cadete $183, agencia $70, retiro $25)
+  const costo = costoDe(C.items) + costoEntrega(C.entrega) + COSTO_BRUNO;   // perfumes ($210,06 c/u) + la entrega (cadete $183, agencia $70, retiro $25) + Bruno $50 (venta por chat)
   const venta = { id: 'v' + Date.now(), empresa_id: e.id, fecha: hoy(), cliente: e.nombre, telefono: e.telefono || '', direccion: dir, ciudad,
     items: JSON.parse(JSON.stringify(C.items.filter(i => PROD[i.c] && i.q > 0))), total, pago: C.pago, entrega: C.entrega,
     costo, ganancia: total - costo, comprobante: '', estado: 'Falta pago' };
@@ -766,7 +771,8 @@ function vVentas(app, arg) {
   const analisis = h('div', { id: 'ventas-numeros' });
   analisis.append(h('h2', {}, 'Números del negocio'), graficoVentas(act));
   if (typeof seccionGananciaProducto === 'function') seccionGananciaProducto(analisis);
-  if (typeof seccionGastos === 'function') { seccionGastos(analisis); seccionCanalesVenta(analisis); seccionPronostico(analisis); }
+  // gastos (17/12): ahora tienen su propia sección en el menú; acá queda el acceso
+  if (typeof seccionGastos === 'function') { analisis.append(h('div', { class: 'row' }, h('a', { class: 'btn sec', href: '#/gastos' }, ico('receipt', 18), ' Gastos y resultado neto'))); seccionCanalesVenta(analisis); seccionPronostico(analisis); }
   analisis.append(h('div', { class: 'row' }, h('button', { class: 'sec', onclick: exportarVentas }, 'Excel (CSV) — formato planilla del bot')));
   app.append(h('div', { class: 'row' }, h('a', { class: 'btn sec', href: '#/ventas', onclick: ev => { ev.preventDefault(); analisis.scrollIntoView({ behavior: 'smooth' }); } }, ico('chart', 18), ' Ver números del negocio')));
   if (!S.ventas.length) app.append(vcMes.length ? vacio('Todavía no hay ventas cargadas. Cargá las de los chats de arriba con un toque, o desde la conversación → Venta.', 'cash')
