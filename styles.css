@@ -198,3 +198,9 @@ body.login #lateral,body.login #tabs,body.login #menubtn,body.login #velo{displa
 .ig-post{display:flex;gap:12px;align-items:center;margin:0}.ig-post img,.ig-sin{width:72px;height:72px;border-radius:8px;object-fit:cover;flex:none;background:var(--brand-soft)}.ig-sin{display:grid;place-items:center;color:var(--text-2)}.ig-dato{min-width:0}
 .barra.pl{grid-template-columns:44px 1fr 104px}.barra.pl small:last-child{text-align:right}
 .barra.emb{grid-template-columns:112px 1fr 48px}.barra.emb small:last-child{text-align:right}
+/* Estado del embudo (16/12) */
+.ee-luz{display:inline-block;width:14px;height:14px;border-radius:50%;flex:none;margin-right:8px}
+.ee-luz.ok{background:var(--ok)}.ee-luz.warn{background:var(--warn)}.ee-luz.bad{background:var(--bad)}
+.ee-fila .row{align-items:center}.ee-n{width:22px;color:var(--muted,inherit);display:inline-block !important}
+.ee-resumen{gap:10px;flex-wrap:wrap}.ee-cuenta{flex:1;min-width:120px;display:flex;align-items:center;gap:6px}.ee-cuenta b{font-size:22px}
+.ee-fila{display:block;text-decoration:none;color:inherit}
