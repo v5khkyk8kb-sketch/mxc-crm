@@ -438,3 +438,42 @@ function vPedidosWeb(app) {
   }
 }
 Object.assign(VISTAS, { pedidos: vPedidosWeb });
+
+/* Envío con POS (20/12, Joaquín: "una opción para marcar envío con POS y el día que se manda"). Se marca el día y la base manda sola
+   al cliente un WhatsApp ese día a las 9:00 (recordatorio con monto, sin recargo, sin efectivo) y a las 14:00 (salió el cadete).
+   Los manda pedido-web (acción 'recordatorios', conexión 42). Nunca se puede elegir domingo, 25/12 ni 1/1: no hay reparto. */
+const SIN_REPARTO = ['12-25', '01-01'];
+const DIAS_LARGO = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+const hayReparto = iso => { const d = new Date(iso + 'T12:00:00'); return d.getDay() !== 0 && !SIN_REPARTO.includes(iso.slice(5)); };
+function diasDeReparto(n = 5) {
+  const out = []; let d = hoy();
+  for (let i = 0; out.length < n && i < 14; i++, d = sumar(d, 1)) if (hayReparto(d)) out.push(d);
+  return out;
+}
+const horaUYAhora = () => new Intl.DateTimeFormat('es-UY', { timeZone: 'America/Montevideo', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
+function envioPOS(v) {
+  if (!v || !db) return null;
+  const marcado = !!v.envio_fecha && /^POS/i.test(v.pago || ''), rec = (v.recordatorios && v.recordatorios.dia === v.envio_fecha) ? v.recordatorios : {};
+  if (['Entregado', 'Cancelado'].includes(v.estado) && !marcado) return null;
+  const caja = h('div', { class: 'envio-pos' });
+  const nomDia = iso => iso === hoy() ? 'hoy' : iso === sumar(hoy(), 1) ? 'mañana' : fechaPedido(iso);
+  const abrir = () => {
+    const ahora = horaUYAhora();
+    caja.replaceChildren(h('b', {}, '¿Qué día sale con el cadete?'),
+      h('div', { class: 'pv-fechas' }, diasDeReparto(5).map(iso => h('button', { type: 'button', 'aria-checked': String(iso === v.envio_fecha), role: 'radio', onclick: () => {
+        v.envio_fecha = iso; v.pago = PAGOS[3]; if (!/^Cadete/.test(v.entrega || '')) v.entrega = ENTREGAS[0];
+        guardar(); if (v.empresa_id) nota(v.empresa_id, 'nota', 'interno', 'Envío con POS el ' + fechaPedido(iso) + ': le llegan avisos a las 9:00 y a las 14:00.');
+        toast('Envío con POS ' + nomDia(iso) + ': avisos a las 9:00 y 14:00'); ruta();
+      } }, h('b', {}, iso === hoy() ? 'Hoy' : iso === sumar(hoy(), 1) ? 'Mañana' : DIAS_LARGO[new Date(iso + 'T12:00:00').getDay()]), h('small', {}, fmtF(iso).slice(0, 5))))),
+      ahora >= '09:00' && diasDeReparto(1)[0] === hoy() ? h('small', {}, 'Si elegís hoy: el aviso de las 9:00 ya no sale' + (ahora < '14:00' ? '; el de las 14:00 sí.' : ' y el de las 14:00 tampoco.')) : null,
+      h('button', { type: 'button', class: 'sec', onclick: () => pintar() }, 'Cancelar'));
+  };
+  const pintar = () => {
+    if (marcado) caja.replaceChildren(h('div', { class: 'row' }, h('span', { class: 'sp' }, '🚚 Sale con POS ' + nomDia(v.envio_fecha) + (v.envio_fecha === sumar(hoy(), 1) ? ' (' + fechaPedido(v.envio_fecha) + ')' : '')),
+        h('button', { type: 'button', class: 'sec', onclick: abrir }, 'Cambiar día')),
+      h('small', {}, 'Aviso 9:00: ' + (rec.manana || 'pendiente') + ' · Aviso 14:00: ' + (rec.cadete || 'pendiente')));
+    else caja.replaceChildren(h('button', { type: 'button', class: 'sec', onclick: abrir }, '🚚 Envío con POS'));
+  };
+  pintar();
+  return caja;
+}

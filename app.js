@@ -131,7 +131,7 @@ const COLS = {
   tareas: ['empresa_id', 'tipo', 'titulo', 'detalle', 'canal', 'vence', 'hora', 'hecha', 'auto'],
   mensajes: ['empresa_id', 'canal', 'direccion', 'fecha', 'resumen'],
   cotizaciones: ['empresa_id', 'fecha', 'items', 'descuento', 'total', 'entrega', 'pago', 'nota'],
-  ventas: ['empresa_id', 'fecha', 'cliente', 'telefono', 'direccion', 'ciudad', 'items', 'total', 'pago', 'entrega', 'costo', 'ganancia', 'comprobante', 'estado', 'entregado_en'] };
+  ventas: ['empresa_id', 'fecha', 'cliente', 'telefono', 'direccion', 'ciudad', 'items', 'total', 'pago', 'entrega', 'costo', 'ganancia', 'comprobante', 'estado', 'entregado_en', 'envio_fecha'] };   // envio_fecha: Envío con POS (20/12). recordatorios lo escribe la base
 const VISTO = { tareas: new Map(), mensajes: new Map(), cotizaciones: new Map(), ventas: new Map() };
 // mensaje que mandó una Edge Function: si el servidor no lo anotó porque YA estaba (eco del webhook / sync), no se sube otra copia
 function agregarEnviado(m, aviso) {
@@ -781,6 +781,7 @@ function vVentas(app, arg) {
     h('div', { class: 'row' }, h('div', { class: 'sp' }, h('b', {}, v.cliente), h('small', {}, [fmtF(v.fecha), v.ciudad, v.pago, vinoDe(v) && 'vino de ' + vinoDe(v)].filter(Boolean).join(' · '))), h('b', {}, pesos(v.total))),
     h('small', {}, resumenItems(v.items) + (typeof detalleGanancia === 'function' ? detalleGanancia(v) : v.ganancia != null ? ' · ganancia ' + pesos(v.ganancia) : '')),
     typeof cobroVenta === 'function' ? cobroVenta(v) : null,
+    typeof envioPOS === 'function' ? envioPOS(v) : null,
     h('div', { class: 'row' }, h('select', { 'aria-label': 'Estado de la venta', onchange: ev => { const antes = v.estado; if (ev.target.value === 'Cancelado' && !confirm('¿Cancelar la venta de ' + v.cliente + ' por ' + pesos(v.total) + '? Vuelve el stock y deja de contar en los números.')) { ev.target.value = antes; return; } v.estado = ev.target.value; if (v.estado === 'Entregado' && !v.entregado_en) v.entregado_en = hoy(); guardar(); toast('Estado: ' + v.estado); etapaSegunVenta(v); if (typeof avisarEstadoVenta === 'function') avisarEstadoVenta(v, antes); ruta(); } }, ESTADOS_VENTA.map(x => h('option', { value: x, selected: x === v.estado }, x))),
       /^archivo:/.test(v.comprobante || '') ? null : h('input', { placeholder: 'O escribí el nº de comprobante', 'aria-label': 'Número de comprobante', value: v.comprobante || '', onchange: ev => { v.comprobante = ev.target.value; guardar(); } })),
     h('a', { href: '#/empresa/' + v.empresa_id }, 'Ver ficha'));
