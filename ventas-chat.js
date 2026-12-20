@@ -379,3 +379,62 @@ function bloqueWeb(app) {
   app.append(h('section', { class: 'card web-caja', 'aria-label': 'Pedidos de la web' },
     h('div', { class: 'row' }, h('h3', { class: 'sp' }, 'Pedidos de la web'), h('b', {}, String(l.length))), ...l.map(fila)));
 }
+
+/* Pedidos web pagados (18/12, Joaquín: "una sección en el crm… pedidos web pero solo los que se pagan en la web y que se arme
+   automáticamente el mensaje que se usa para los envíos con todo detallado como se pasa al grupo de logística para que el que
+   coordina solo tenga que copiar"). Formato del grupo "Pedidos MXC Perfumería" (lo leyó la sesión de las páginas, memoria
+   mxc-pedidos-web-al-grupo): una línea por dato y sin la ✅, que la pone el que despacha.
+     envío:  nombre / perfumes / celular / dirección / "ya pago"      retiro:  "pickup - ya pago <nombre>" / perfumes / celular
+     regalo: + "🎁 regalo para <nombre>: sin el precio a la vista"
+   Pagado = la venta web está en "Para enviar" (Mercado Pago aprobado, o transferencia marcada "Llegó la plata"). Uno por pedido:
+   los intentos repetidos del mismo celular con el mismo total y perfumes se muestran una sola vez. */
+const celularUY = t => { const d = String(t || '').replace(/\D/g, '').slice(-8); return d.length === 8 ? '0' + d.slice(0, 2) + ' ' + d.slice(2, 5) + ' ' + d.slice(5) : String(t || ''); };
+const perfumesTxt = v => (v.items || []).map(i => ((+i.q || 1) > 1 ? (+i.q) + ' ' : '') + String(i.n || (typeof PROD !== 'undefined' && PROD[i.c] && PROD[i.c].n) || i.c || 'perfume').replace(/^MXC\s+/i, '')).join(', ');
+// la ciudad no es de la zona del cadete (Montevideo, Ciudad de la Costa, Las Piedras): se marca en rojo antes de pasarlo al grupo
+const FUERA_ZONA = /\b(salto|paysand[uú]|rivera|tacuaremb[oó]|artigas|durazno|florida|flores|lavalleja|minas|maldonado|punta del este|rocha|treinta y tres|cerro largo|melo|soriano|mercedes|r[ií]o negro|fray bentos|san jos[eé]|trinidad|colonia(?! nicolich))\b/i;
+const fueraDeZona = v => /^Cadete/i.test(v.entrega || '') && FUERA_ZONA.test(String(v.ciudad || ''));
+function mensajeGrupo(v) {
+  const dir = String(v.direccion || ''), regalo = /^🎁 REGALO para (.+?): entregar sin el precio/.exec(dir);
+  const lugar = (regalo ? dir.split(' · ').slice(1).join(' · ') : dir).trim();
+  const retiro = /^Retiro/i.test(v.entrega || '');
+  const lineas = retiro
+    ? ['pickup - ya pago ' + v.cliente, perfumesTxt(v), celularUY(v.telefono)]
+    : [v.cliente, perfumesTxt(v), celularUY(v.telefono), [lugar, v.ciudad].filter(Boolean).join(', '), 'ya pago'];
+  if (regalo) lineas.push('🎁 regalo para ' + regalo[1] + ': sin el precio a la vista');
+  return lineas.filter(Boolean).join('\n');
+}
+const COPIADOS_KEY = 'mxc-grupo-copiados';
+const copiados = () => { try { return new Set(JSON.parse(localStorage.getItem(COPIADOS_KEY)) || []); } catch (_) { return new Set(); } };
+const marcarCopiado = id => { const s = copiados(); s.add(String(id)); try { localStorage.setItem(COPIADOS_KEY, JSON.stringify([...s].slice(-300))); } catch (_) {} };
+let PW_SOLO_MP = false;
+function pedidosWebPagados() {
+  const desde = sumar(hoy(), -14), vistos = new Map();
+  const l = (S.ventas || []).filter(v => esWeb(v) && v.estado === 'Para enviar' && String(v.fecha || '') >= desde)
+    .sort((a, b) => String(b.creada || b.fecha).localeCompare(String(a.creada || a.fecha)));
+  for (const v of l) {   // uno por pedido: mismo celular, mismo total y mismos perfumes → el más nuevo
+    const k = String(v.telefono || '').replace(/\D/g, '').slice(-8) + '|' + Math.round(+v.total || 0) + '|' + perfumesTxt(v);
+    if (!vistos.has(k)) vistos.set(k, { v, repetidos: 0 }); else vistos.get(k).repetidos++;
+  }
+  return [...vistos.values()];
+}
+function vPedidosWeb(app) {
+  app.append(volver('#/ventas', 'Ventas'), h('h2', {}, 'Pedidos web pagados'),
+    h('p', { class: 'intro' }, 'Los pedidos de la página que ya se pagaron y falta despachar, con el mensaje armado como se pasa al grupo de logística. Tocá "Copiar para el grupo" y pegalo en el grupo.'));
+  const filtro = h('div', { class: 'row emb-periodo' }, [[false, 'Todos los pagados'], [true, 'Solo Mercado Pago']].map(([k, n]) =>
+    h('button', { type: 'button', class: PW_SOLO_MP === k ? '' : 'sec', 'aria-pressed': String(PW_SOLO_MP === k), onclick: () => { PW_SOLO_MP = k; ruta(); } }, n)));
+  const lista = pedidosWebPagados().filter(x => !PW_SOLO_MP || x.v.mp_pago_id || /Mercado Pago/i.test(x.v.pago || ''));
+  app.append(filtro);
+  if (!lista.length) return app.append(vacio('No hay pedidos web pagados para despachar.', 'cart'));
+  const ya = copiados();
+  for (const { v, repetidos } of lista) {
+    const msg = mensajeGrupo(v), mp = !!v.mp_pago_id || /Mercado Pago/i.test(v.pago || '');
+    const estadoCopia = h('small', { class: 'pw-copiado' }, ya.has(String(v.id)) ? '✓ Ya lo copiaste' : '');
+    app.append(h('div', { class: 'card pw-fila' + (fueraDeZona(v) ? ' pw-alerta' : '') },
+      h('div', { class: 'row' }, h('a', { class: 'sp', href: v.empresa_id ? '#/hilo/' + v.empresa_id : '#/ventas' }, h('b', {}, v.cliente)), h('b', {}, pesos(v.total))),
+      h('small', {}, ['Pedido web #' + v.id, fmtF(v.fecha), mp ? 'Pagó con Mercado Pago' : 'Transferencia confirmada', repetidos ? 'tenía ' + (repetidos + 1) + ' intentos: se muestra uno' : ''].filter(Boolean).join(' · ')),
+      fueraDeZona(v) ? h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 18), h('div', {}, 'Ojo: eligió cadete (Montevideo, Costa y Las Piedras) pero la ciudad es "' + v.ciudad + '". Confirmá con el cliente antes de pasarlo.')) : null,
+      h('pre', { class: 'pw-msg' }, msg),
+      h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => { copiarTexto(msg, 'Copiado: pegalo en el grupo'); marcarCopiado(v.id); estadoCopia.textContent = '✓ Ya lo copiaste'; } }, ico('receipt', 18), ' Copiar para el grupo'), estadoCopia)));
+  }
+}
+Object.assign(VISTAS, { pedidos: vPedidosWeb });
