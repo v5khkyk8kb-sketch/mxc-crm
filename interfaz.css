@@ -245,3 +245,7 @@ button,.btn,a,summary,label,select{touch-action:manipulation}                   
 /* Envío con POS (20/12) */
 .envio-pos{display:flex;flex-direction:column;gap:6px;margin:8px 0;padding:8px 10px;border:1px dashed var(--border);border-radius:12px}
 .envio-pos>.sec{align-self:flex-start}
+/* venta del chat: paga con POS (21/12) */
+.pos-chk{display:flex;gap:8px;align-items:center;font-size:14px;margin:4px 0}
+.pos-chk input{width:auto;min-height:0}
+.bruno-caja details{margin-top:6px}.bruno-fila{display:block;padding:2px 0}

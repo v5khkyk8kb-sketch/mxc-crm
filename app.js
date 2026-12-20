@@ -397,6 +397,7 @@ function vHoy(app) {
     kpi(resp.length, 'esperan tu respuesta', resp.length ? 'warn' : '', '#/bandeja'), kpi(nPend, 'consultaron precio o arman pedido', '', '#/pipeline'),
     kpi(vHoyL.length + vcHoy.length ? pesos(totHoy) : '0', vcHoy.length ? 'ventas de hoy (con las de los chats)' : 'ventas de hoy', '', '#/ventas'), kpi(faltaPago, 'ventas con falta de pago', faltaPago ? 'bad' : '', '#/ventas/falta'), kpi(paraEnviar, 'pagadas para enviar', paraEnviar ? 'warn' : '', '#/ventas/enviar')));
   if (window.franjaClaudio) app.append(franjaClaudio());
+  if (typeof avisoBrunoHoy === 'function') avisoBrunoHoy(app);   // los lunes: lo que se le debe a Bruno (21/12)
   if (typeof bloqueWeb === 'function') bloqueWeb(app);   // pedidos de la página web: pagados para coordinar y transferencias a confirmar (13/12)
   if (typeof avisoSinStock === 'function') avisoSinStock(app);   // preguntan por perfumes que no hay
   app.append(h('h2', {}, 'Vencidos'), ...(venc.length ? venc.map(x => tareaFila(x)) : [vacio('Nada vencido', 'check')]));

@@ -176,6 +176,49 @@ function vGastos(app) {
   app.append(volver('#/ventas', 'Ventas'), h('h2', {}, 'Gastos'),
     h('p', { class: 'intro' }, 'Anotá acá todo lo que gastás: publicidad, envíos, sueldos, apps… Abajo ves cuánto ganaste en el mes con las ventas, cuánto gastaste y lo que te queda.'));
   if (!db) return app.append(vacio('Los gastos se anotan cuando el CRM está conectado a la base.', 'receipt'));
+  bloqueBruno(app);
   seccionGastos(app);
 }
 Object.assign(VISTAS, { gastos: vGastos });
+
+/* Lo que se le debe a Bruno (21/12). Joaquín a Bruno: "voy a dejar una sección de pendientes de pago, así podemos ver y da avisos".
+   Bruno cobra $50 por cada venta cerrada por chat (las de la web y Mercado Libre no: esVentaChat, igual que la base). Se cuenta desde el
+   último pago (config 'bruno_pagado_hasta'). "Ya le pagué" solo mueve esa fecha: NO se anota como gasto, porque los $50 ya están
+   restados en el costo de cada venta (si se anotara, el resultado neto los descontaría dos veces). Los lunes, Hoy avisa si hay algo. */
+let BRUNO_HASTA;   // undefined = sin leer · null = nunca se le pagó desde el CRM
+async function leerBrunoHasta() {
+  if (BRUNO_HASTA !== undefined || !db) return BRUNO_HASTA || null;
+  const { data } = await db.from('config').select('valor').eq('clave', 'bruno_pagado_hasta').maybeSingle();
+  BRUNO_HASTA = data && data.valor ? String(data.valor) : null; return BRUNO_HASTA;
+}
+const ventasBruno = hasta => (S.ventas || []).filter(v => v.estado !== 'Cancelado' && esVentaChat(v) && String(v.fecha || '') <= hoy() && (!hasta || String(v.fecha || '') > hasta))
+  .sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+function bloqueBruno(app) {
+  if (!db) return;
+  const caja = h('div', { class: 'card bruno-caja' }, esqueleto(1));
+  app.append(h('h3', {}, 'Lo que se le debe a Bruno'), caja);
+  const pintar = hasta => {
+    const l = ventasBruno(hasta), total = l.length * COSTO_BRUNO;
+    const detalle = h('details', {}, h('summary', {}, 'Ver las ' + l.length + ' ventas'), ...l.map(v => h('small', { class: 'bruno-fila' }, fmtF(v.fecha).slice(0, 5) + ' · ' + v.cliente + ' · ' + pesos(v.total))));
+    caja.replaceChildren(
+      h('div', { class: 'row' }, h('div', { class: 'sp' }, h('b', {}, l.length ? pesos(total) : 'Al día ✓'),
+        h('small', {}, l.length ? l.length + (l.length === 1 ? ' venta' : ' ventas') + ' por chat × ' + pesos(COSTO_BRUNO) + (hasta ? ' desde el ' + fmtF(sumar(hasta, 1)).slice(0, 5) : '') : (hasta ? 'Pagado hasta el ' + fmtF(hasta).slice(0, 5) : 'No hay ventas por chat'))),
+        l.length ? h('button', { type: 'button', class: 'ok', onclick: async ev => {
+          if (!confirm('¿Ya le pagaste a Bruno ' + pesos(total) + ' (' + l.length + ' ventas hasta hoy)?')) return;
+          ev.currentTarget.disabled = true;
+          const { error } = await db.from('config').upsert({ clave: 'bruno_pagado_hasta', valor: hoy() });
+          if (error) { ev.currentTarget.disabled = false; return alert('No se guardó: ' + error.message); }
+          BRUNO_HASTA = hoy(); toast('Anotado: Bruno al día'); pintar(BRUNO_HASTA);
+        } }, ico('check', 18), ' Ya le pagué') : null),
+      l.length ? detalle : null,
+      h('small', { class: 'directo' }, 'Se cuenta solo: $50 por cada venta cerrada por chat (no las de la web ni las de Mercado Libre). No va como gasto porque ya está descontado en la ganancia de cada venta.'));
+  };
+  leerBrunoHasta().then(pintar).catch(err => caja.replaceChildren(h('div', { class: 'banner bad' }, err.message)));
+}
+// Hoy, los lunes: aviso si hay algo para pagarle a Bruno
+function avisoBrunoHoy(app) {
+  if (!db || new Date(hoy() + 'T12:00:00').getDay() !== 1) return;
+  const lugar = h('div'); app.append(lugar);
+  leerBrunoHasta().then(hasta => { const n = ventasBruno(hasta).length; if (!n || !document.body.contains(lugar)) return;
+    lugar.replaceChildren(h('a', { class: 'card item', href: '#/gastos' }, h('b', {}, '💸 Es lunes: pagale a Bruno ' + pesos(n * COSTO_BRUNO)), h('small', {}, n + (n === 1 ? ' venta' : ' ventas') + ' por chat desde el último pago. Tocá para verlas y marcarlo pagado.'))); }).catch(() => {});
+}

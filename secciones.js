@@ -827,7 +827,7 @@ const PLANTILLAS = {
   'Hola': 'Buenas! 😊 Qué fragancia te interesaba?',
   'Precio': enPromo() ? 'En diciembre salen $790 cada uno (antes $990) 🔥 Llevando 2 o más el envío es gratis en Montevideo, Costa y Las Piedras. Cuál te gustó?'
     : 'Salen ' + pesos(PRECIO.lista) + ' cada uno 🔥 Llevando 2 o más el envío es gratis en Montevideo, Costa y Las Piedras. Cuál te gustó?',
-  'Envío': 'Sí! En Montevideo, Ciudad de la Costa y Las Piedras el envío es $200 con 1 perfume y gratis desde 2. Si pedís antes de las 13 te llega hoy 🚚 De qué zona sos?',
+  'Envío': 'Sí! En Montevideo, Ciudad de la Costa y Las Piedras el envío es $200 con 1 perfume y gratis desde 2. Si pedís antes de las 13 te llega hoy (de lunes a sábado) 🚚 De qué zona sos?',   // Bruno 21/12: aclarar lunes a sábado
   'Interior': 'Al interior enviamos por DAC, sale entre $220 y $250 y se paga en la agencia 📦 De qué ciudad sos?',
   'Retiro': 'También podés retirar en Animal Club El Pinar, Av. Giannattasio 5288 (lun a vie de 8 a 20, sáb de 8 a 14) 📍',
   'Originales?': 'Son inspiraciones exactas de las fragancias originales: Eau de Parfum de 100 ml, duran más de 8 h en la piel 💙 Cuál te gusta?',

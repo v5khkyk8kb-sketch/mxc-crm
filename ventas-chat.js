@@ -83,16 +83,37 @@ function formVentaRapida(e, o = {}) {
       estado = v; [...est.children].forEach(b => b.setAttribute('aria-checked', String(b === ev.currentTarget)));
     } }, t)));
   const guardarB = h('button', { type: 'submit', class: o.soloPagado ? 'ok' : '' }, ico('check', 18), o.soloPagado ? ' Guardar como pagado' : ' Guardar venta');
+  // Bruno (21/12): marcar el envío con POS (y el día) al registrar la venta, sin ir después a Ventas. Paga al recibir: queda "Falta pago".
+  let posDia = null;
+  const posZona = o.soloPagado ? null : h('div', { class: 'pv-fechas pos-dias', hidden: true }, (typeof diasDeReparto === 'function' ? diasDeReparto(5) : []).map(iso =>
+    h('button', { type: 'button', role: 'radio', 'aria-checked': 'false', onclick: ev => { posDia = iso; [...posZona.children].forEach(b => b.setAttribute('aria-checked', String(b === ev.currentTarget))); } },
+      h('b', {}, iso === hoy() ? 'Hoy' : iso === sumar(hoy(), 1) ? 'Mañana' : DIAS_LARGO[new Date(iso + 'T12:00:00').getDay()]), h('small', {}, fmtF(iso).slice(0, 5)))));
+  const posChk = o.soloPagado ? null : h('label', { class: 'pos-chk' }, h('input', { type: 'checkbox', onchange: ev => {
+    posZona.hidden = !ev.target.checked; if (!ev.target.checked) posDia = null;
+    if (ev.target.checked && est) { estado = 'Falta pago'; [...est.children].forEach(b => b.setAttribute('aria-checked', String(b.textContent === 'Falta pagar'))); }
+  } }), ' Paga con POS al recibir (le avisamos a las 9:00 y a las 14:00)');
   return h('form', { class: 'venta-rapida', onsubmit: ev => {
     ev.preventDefault();
     const u = Math.max(1, Math.round(+uni.value) || 1), total = +String(tot.value).replace(/[^\d]/g, '');
     if (!total) { tot.focus(); return toast('Poné el total que cobraste'); }
+    if (posChk && posChk.querySelector('input').checked && !posDia) return toast('Elegí qué día sale con el cadete');
     guardarB.disabled = true;
     const costo = u * PRODUCTOS[0].cu + COSTO_BRUNO;   // perfumes ($210,06 c/u, el mismo costo que usa Cotizar) + Bruno $50; la entrega no figura en el chat
+    // Bruno (21/12): "quedan doble si los paso yo y también son automáticos". Si el CRM ya cargó sola una venta de este cliente
+    // (pagado automático, comprobante "auto:…") en los últimos 5 días, se corrige esa con lo que pone Bruno en vez de crear otra.
+    const auto = (S.ventas || []).find(x => x.empresa_id === e.id && x.estado !== 'Cancelado' && /^auto:/.test(String(x.comprobante || '')) && String(x.fecha || '') >= sumar(hoy(), -5));
+    if (auto) {
+      Object.assign(auto, { items: [{ c: null, q: u, n: 'Perfume (venta del chat, sin elegir)' }], total, costo: null, ganancia: null, estado, entregado_en: estado === 'Entregado' ? (auto.entregado_en || hoy()) : auto.entregado_en,
+        ...(posDia ? { pago: PAGOS[3], entrega: ENTREGAS[0], envio_fecha: posDia } : {}) });
+      guardar(); nota(e.id, 'nota', 'interno', 'Venta corregida a mano: ' + u + (u === 1 ? ' perfume' : ' perfumes') + ' · ' + pesos(total) + ' (la había cargado sola el CRM)');
+      toast('Corregí la venta que ya estaba cargada: ' + pesos(total)); if (o.alGuardar) o.alGuardar(auto); else ruta(); return;
+    }
     const venta = { id: 'v' + Date.now(), empresa_id: e.id, fecha, cliente: e.nombre, telefono: e.telefono || '', direccion: e.direccion || '', ciudad: e.localidad || e.departamento || '',
       items: [{ c: null, q: u, n: 'Perfume (venta del chat, sin elegir)' }], total, pago: o.pago || '', entrega: '', costo, ganancia: total - costo,
-      comprobante: o.key ? 'chat:' + o.key : 'chat', estado, entregado_en: estado === 'Entregado' ? hoy() : null };
+      comprobante: o.key ? 'chat:' + o.key : 'chat', estado, entregado_en: estado === 'Entregado' ? hoy() : null,
+      ...(posDia ? { pago: PAGOS[3], entrega: ENTREGAS[0], envio_fecha: posDia } : {}) };
     S.ventas.push(venta); guardar();
+    if (posDia) nota(e.id, 'nota', 'interno', 'Envío con POS el ' + fechaPedido(posDia) + ': le llegan avisos a las 9:00 y a las 14:00.');
     nota(e.id, 'nota', 'interno', 'Venta del chat: ' + u + (u === 1 ? ' perfume' : ' perfumes') + ' · ' + pesos(total));
     const ahoraE = POR_ID.get(e.id) || e;   // pagada → Ganado; si falta que pague, queda en "Falta pago" (y Claudio la sigue)
     if (COBRADA.includes(venta.estado)) { if (ahoraE.etapa !== 'Ganado') moverEtapa(ahoraE, 'Ganado'); }
@@ -100,7 +121,7 @@ function formVentaRapida(e, o = {}) {
     if (COBRADA.includes(venta.estado) && typeof cerrarPedido === 'function') cerrarPedido(ahoraE);   // pagó: el pedido pendiente queda cumplido
     toast((COBRADA.includes(venta.estado) ? 'Pagado: ' : 'Venta guardada: ') + pesos(total));
     if (o.alGuardar) o.alGuardar(venta); else ruta();
-  } }, h('label', {}, 'Perfumes', uni), h('label', {}, 'Total $', tot), est ? h('div', { class: 'campo-estado' }, h('span', {}, 'Estado'), est) : null, guardarB);
+  } }, h('label', {}, 'Perfumes', uni), h('label', {}, 'Total $', tot), est ? h('div', { class: 'campo-estado' }, h('span', {}, 'Estado'), est) : null, posChk, posZona, guardarB);
 }
 
 // lo que se le dijo en el chat, para prellenar la venta desde la conversación
@@ -364,7 +385,8 @@ function bloqueWeb(app) {
   const items = v => (v.items || []).map(i => (i.q || 1) + '× ' + String(i.n || '').replace(/^MXC\s+/i, '')).join(', ');
   const fila = v => {
     const pagada = v.estado === 'Para enviar', transf = /Transferencia/i.test(v.pago || '');
-    const estado = pagada ? ['ok', 'Pagó por la web: coordiná la entrega'] : transf ? ['warn', 'Transferencia a confirmar'] : ['', 'Esperando el pago (Mercado Pago, Abitab o RedPagos)'];
+    // Marito (21/12): "todos dicen pagos por web y no es así": se dice cómo pagó de verdad
+    const estado = pagada ? ['ok', (v.mp_pago_id || /Mercado Pago/i.test(v.pago || '') ? 'Pagó con Mercado Pago' : 'Transferencia confirmada') + ': coordiná la entrega'] : transf ? ['warn', 'Transferencia a confirmar'] : ['', 'Esperando el pago (Mercado Pago, Abitab o RedPagos)'];
     return h('div', { class: 'card web-fila' },
       h('div', { class: 'row' }, h('a', { class: 'sp', href: v.empresa_id ? '#/empresa/' + v.empresa_id : '#/ventas' }, h('b', {}, v.cliente)), h('b', {}, pesos(v.total))),
       h('small', {}, [items(v), v.entrega, [v.direccion, v.ciudad].filter(Boolean).join(', '), v.telefono, vinoDe(v) && 'vino de ' + vinoDe(v)].filter(Boolean).join(' · ')),
