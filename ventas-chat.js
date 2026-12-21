@@ -535,14 +535,14 @@ function textoRecuperar(r, d = hoy(), ahoraH = new Date().getHours()) {   // d y
   // 31/12, último día a $790 (Joaquín 21/12: "Sí, hay reparto" ese día; confirma el 31 → paga $790 aunque sea de tarde). Una sola urgencia, con fecha real
   if (d === '2026-12-31') {
     // auditor 21/12: cierra con pregunta; sin zona se le pregunta la zona y se le cuenta la entrega; con 2 o más se dice qué se guarda y
-    // por qué el envío es gratis (solo zona del cadete); al interior ese día sin plazo (no está confirmado si DAC trabaja el 1/1)
+    // por qué el envío es gratis (solo zona del cadete); al interior con el plazo de siempre (Joaquín: DAC trabaja el 1/1)
     const n = (r.monto || 0) >= 1580 ? Math.round(r.monto / PRECIO.promo) : 1, varios = n >= 2;
     const obj = r.perfume ? 'Te guardo ' + r.perfume : varios ? 'Te guardo los ' + n : '';
     const preg = varios ? ' ¿Te los mando?' : ' ¿Te lo mando?';
     const cuando = ahoraH < 13 ? 'si confirmás antes de las 13, te llega hoy.' : 'si lo pedís hoy, te llega ' + proxTxt + '.';
     let cuerpo;
     if (r.zona === 'cadete') cuerpo = (obj ? obj + (varios ? ', y llevando 2 el envío te sale gratis. ' + cuando.charAt(0).toUpperCase() + cuando.slice(1) : ': ' + cuando) : cuando.charAt(0).toUpperCase() + cuando.slice(1)) + ' Mañana vuelve a $990.' + preg;
-    else if (r.zona === 'interior') cuerpo = (obj ? obj + '. ' : '') + 'Al interior va por DAC y el envío sale entre $220 y $250. Mañana vuelve a $990.' + preg;
+    else if (r.zona === 'interior') cuerpo = (obj ? obj + '. ' : '') + 'Al interior va por DAC: llega en 1 o 2 días y el envío sale entre $220 y $250. Mañana vuelve a $990.' + preg;   // Joaquín 21/12: DAC trabaja el 1/1
     else cuerpo = (obj ? obj + '. ' : '') + '¿De qué zona sos? En Montevideo, Costa y Las Piedras, ' + cuando + ' Mañana vuelve a $990.';
     return (saludo + ' Hoy es el último día a $790 💙 ' + cuerpo).replace(/\s{2,}/g, ' ');
   }
