@@ -509,17 +509,27 @@ function envioPOS(v) {
 const REC = { diasPrecio: 7, horasCallado: 12, diasSinCompra: 14 };
 const REC_PERF = [[/sauvage/i, 'el Sauvage'], [/polo|blue/i, 'el Polo Blue'], [/my ?way/i, 'el My Way'], [/olymp/i, 'el Olympéa'],
   [/la vie|vida es bella|belle/i, 'el La Vie Est Belle'], [/invictus/i, 'el Invictus'], [/phantom/i, 'el Phantom'], [/\b212\b/i, 'el 212 VIP Rosé']];
-// solo datos confirmados: $790 hasta el 31/12 (precio del día), Nochebuena si pide antes de las 13 del 24/12
-function textoRecuperar(r) {
+// solo datos confirmados: $790 hasta el 31/12 y $990 desde el 1/1, entrega en el día en la zona del cadete si confirma antes de las 13
+// (lunes a sábado), DAC al interior en 1 o 2 días, Nochebuena si pide antes de las 13 del 24/12 (solo zona del cadete). Auditor 21/12.
+const REC_CADETE = /(montevideo|\bmvd\b|costa|pinar|solymar|lagomar|shangril|las piedras|carrasco|pocitos|cord[oó]n|malv[ií]n|buceo|prado|la blanqueada|parque batlle|punta carretas|col[oó]n|sayago|piedras blancas|maro[ñn]as|la teja|tres cruces|parque rod[oó]|aguada|reducto|atahualpa|paso molino|manga|toledo|pando|barros blancos|neptunia|salinas|atl[aá]ntida)/i;
+const REC_INTERIOR = /(interior|\bdac\b|agencia)/i;
+const zonaRecuperar = (e, txt) => { const z = [e.departamento, e.localidad, e.direccion, txt].join(' ');
+  return REC_INTERIOR.test(z) || FUERA_ZONA.test(z) ? 'interior' : REC_CADETE.test(z) ? 'cadete' : 'sin dato'; };
+function textoRecuperar(r, d = hoy(), ahoraH = new Date().getHours()) {   // d y ahoraH: para probar otros días
   const nom = String(r.e.nombre || '').replace(/^(IG|FB|WA|TikTok) · /, '').split(/[\s._\d]/)[0];
   const saludo = nom && /^[a-záéíóúñ]{3,}$/i.test(nom) ? '¡Hola ' + nom.charAt(0).toUpperCase() + nom.slice(1).toLowerCase() + '!' : '¡Hola!';
   const que = r.perfume ? 'Te guardo ' + r.perfume + ' 💙' : (r.monto || 0) > 990 ? 'Te los guardo 💙' : 'Te lo guardo 💙';
-  // auditor 21/12: Nochebuena solo en Montevideo, Costa y Las Piedras (al interior no se promete fecha) y hasta el 24 a las 13;
-  // una sola urgencia por mensaje: después de Nochebuena, el precio ($790 hasta el 31/12)
-  const navidad = hoy() < '2026-12-24' || (hoy() === '2026-12-24' && new Date().getHours() < 13);
-  const urgencia = navidad ? ' En Montevideo, Costa y Las Piedras, lo que pidas antes de las 13 del 24 llega para Nochebuena 🎄'
-    : hoy() <= '2026-12-31' ? ' Los $790 son hasta el 31/12.' : '';
-  return saludo + ' ¿Pudiste pensarlo? ' + que + urgencia;
+  let prox = sumar(d, 1); while (!hayReparto(prox)) prox = sumar(prox, 1);
+  const proxTxt = prox === sumar(d, 1) ? 'mañana' : 'el ' + DIAS_LARGO[new Date(prox + 'T12:00:00').getDay()].toLowerCase();
+  const entrega = r.zona === 'cadete' ? (hayReparto(d) && ahoraH < 13 ? ' Si me confirmás antes de las 13, te llega hoy.' : ' Confirmando hoy, te llega ' + proxTxt + '.')
+    : r.zona === 'interior' ? ' Al interior va por DAC y llega en 1 o 2 días.' : '';
+  // le cotizamos a $790 y ya es 1/1: se le avisa el precio nuevo antes de "guardárselo" (Ley 17.250)
+  if (d >= '2027-01-01' && String(r.precioF).slice(0, 10) < '2027-01-01') return saludo + ' ¿Pudiste pensarlo? 💙 Te aviso que desde el 1/1 cada perfume vuelve a $990.' + entrega;
+  const navidad = d < '2026-12-24' || (d === '2026-12-24' && ahoraH < 13);
+  const urgencia = navidad ? (r.zona === 'cadete' ? ' Y lo que pidas antes de las 13 del 24 llega para Nochebuena 🎄'
+      : r.zona === 'sin dato' ? ' En Montevideo, Costa y Las Piedras, lo que pidas antes de las 13 del 24 llega para Nochebuena 🎄' : ' Los $790 son hasta el 31/12.')
+    : d <= '2026-12-31' ? ' Los $790 son hasta el 31/12.' : '';
+  return saludo + ' ¿Pudiste pensarlo? ' + que + entrega + urgencia;
 }
 let recCache = null, recFirma = '';
 function paraRecuperar() {
@@ -541,7 +551,8 @@ function paraRecuperar() {
     for (const m of [...hab].reverse()) { if (dirEf(m) !== 'in') continue; const hits = REC_PERF.filter(([re]) => re.test(m.resumen || '')); if (hits.length === 1) { perfume = hits[0][1]; break; } if (hits.length > 1) break; }
     const ventanaH = ultIn && ['whatsapp', 'instagram', 'facebook'].includes(ultIn.canal) ? 24 - (ahoraT - rtT(ultIn.fecha)) / 36e5 : -1;
     const auto = l.filter(m => m.canal === 'nota' && /^Seguimiento automático/.test(m.resumen || '')).length;
-    out.push({ e, monto: vcMonto(precioM.resumen), precioF: precioM.fecha, ultIn, canal: (ultIn || ult).canal, ventanaH, perfume, auto });
+    const zona = zonaRecuperar(e, hab.map(m => m.resumen || '').join(' '));
+    out.push({ e, zona, monto: vcMonto(precioM.resumen), precioF: precioM.fecha, ultIn, canal: (ultIn || ult).canal, ventanaH, perfume, auto });
   }
   out.sort((a, b) => (b.ventanaH > 0) - (a.ventanaH > 0) || (a.ventanaH > 0 ? a.ventanaH - b.ventanaH : rtT(b.precioF) - rtT(a.precioF)));
   recFirma = firma; recCache = out; return out;
@@ -558,7 +569,7 @@ function vRecuperar(app) {
       : r.canal === 'whatsapp' ? ['warn', 'Pasaron las 24 h: por WhatsApp va con plantilla'] : ['', 'Pasaron las 24 h: copiá el mensaje y mandalo desde la app'];
     const fila = h('div', { class: 'card rec-fila' },
       h('div', { class: 'row' }, h('a', { class: 'sp', href: '#/hilo/' + r.e.id }, h('b', {}, r.e.nombre || 'Sin nombre')), r.monto ? h('b', {}, pesos(r.monto)) : null),
-      h('small', {}, (NOM_CANAL[r.canal] || r.canal || '') + ' · precio ' + (dias === 0 ? 'hoy' : dias === 1 ? 'ayer' : 'hace ' + dias + ' días') + (r.perfume ? ' · quería ' + r.perfume.replace(/^el /, '') : '') + (r.auto ? ' · ' + r.auto + ' seguimiento' + (r.auto > 1 ? 's' : '') + ' automático' + (r.auto > 1 ? 's' : '') : '')),
+      h('small', {}, (NOM_CANAL[r.canal] || r.canal || '') + (r.zona !== 'sin dato' ? ' · ' + (r.zona === 'cadete' ? 'zona cadete' : 'interior') : '') + ' · precio ' + (dias === 0 ? 'hoy' : dias === 1 ? 'ayer' : 'hace ' + dias + ' días') + (r.perfume ? ' · quería ' + r.perfume.replace(/^el /, '') : '') + (r.auto ? ' · ' + r.auto + ' seguimiento' + (r.auto > 1 ? 's' : '') + ' automático' + (r.auto > 1 ? 's' : '') : '')),
       r.ultIn ? h('small', { class: 'rec-dijo' }, 'Último del cliente: “' + String(r.ultIn.resumen || '').slice(0, 90) + '”') : null,
       h('span', { class: 'chip ' + estado[0] }, estado[1]),
       h('div', { class: 'pw-msg' }, texto),
