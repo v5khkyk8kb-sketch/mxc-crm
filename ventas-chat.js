@@ -534,10 +534,17 @@ function textoRecuperar(r, d = hoy(), ahoraH = new Date().getHours()) {   // d y
   if (d >= '2027-01-01' && String(r.precioF).slice(0, 10) < '2027-01-01') return saludo + ' ¿Pudiste pensarlo? 💙 Te aviso que desde el 1/1 cada perfume vuelve a $990.' + entrega;
   // 31/12, último día a $790 (Joaquín 21/12: "Sí, hay reparto" ese día; confirma el 31 → paga $790 aunque sea de tarde). Una sola urgencia, con fecha real
   if (d === '2026-12-31') {
-    const ent31 = r.zona === 'cadete' ? (ahoraH < 13 ? ' Si confirmás antes de las 13, te llega hoy.' : ' Si lo pedís hoy, ' + llega + '.')
-      : r.zona === 'interior' ? ' Al interior va por DAC: llega en 1 o 2 días y el envío sale entre $220 y $250.'
-      : ahoraH < 13 ? ' En Montevideo, Costa y Las Piedras, si confirmás antes de las 13 te llega hoy.' : '';
-    return (saludo + ' Hoy es el último día a $790 💙 ' + que.replace(/^Te (lo|los) guardo 💙 ?|^Te guardo (.+?) 💙 ?/, (m, a1, a2) => a2 ? 'Te guardo ' + a2 + '.' : '').trim() + ent31 + ' Mañana vuelve a $990.').replace(/\s{2,}/g, ' ');
+    // auditor 21/12: cierra con pregunta; sin zona se le pregunta la zona y se le cuenta la entrega; con 2 o más se dice qué se guarda y
+    // por qué el envío es gratis (solo zona del cadete); al interior ese día sin plazo (no está confirmado si DAC trabaja el 1/1)
+    const n = (r.monto || 0) >= 1580 ? Math.round(r.monto / PRECIO.promo) : 1, varios = n >= 2;
+    const obj = r.perfume ? 'Te guardo ' + r.perfume : varios ? 'Te guardo los ' + n : '';
+    const preg = varios ? ' ¿Te los mando?' : ' ¿Te lo mando?';
+    const cuando = ahoraH < 13 ? 'si confirmás antes de las 13, te llega hoy.' : 'si lo pedís hoy, te llega ' + proxTxt + '.';
+    let cuerpo;
+    if (r.zona === 'cadete') cuerpo = (obj ? obj + (varios ? ', y llevando 2 el envío te sale gratis. ' + cuando.charAt(0).toUpperCase() + cuando.slice(1) : ': ' + cuando) : cuando.charAt(0).toUpperCase() + cuando.slice(1)) + ' Mañana vuelve a $990.' + preg;
+    else if (r.zona === 'interior') cuerpo = (obj ? obj + '. ' : '') + 'Al interior va por DAC y el envío sale entre $220 y $250. Mañana vuelve a $990.' + preg;
+    else cuerpo = (obj ? obj + '. ' : '') + '¿De qué zona sos? En Montevideo, Costa y Las Piedras, ' + cuando + ' Mañana vuelve a $990.';
+    return (saludo + ' Hoy es el último día a $790 💙 ' + cuerpo).replace(/\s{2,}/g, ' ');
   }
   const precioOk = d <= '2026-12-31';   // Joaquín 21/12: confirma el 31 → paga $790 aunque pague o reciba el 2/1
   const urgencia = navidad ? (r.zona === 'cadete' ? ' Y lo que pidas antes de las 13 del 24 llega para Nochebuena 🎄'
