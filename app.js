@@ -733,6 +733,15 @@ function registrarVenta(e, C, r, sinIr) {   // sinIr: la usa "Venta + link de Me
   const venta = { id: 'v' + Date.now(), empresa_id: e.id, fecha: hoy(), cliente: e.nombre, telefono: e.telefono || '', direccion: dir, ciudad,
     items: JSON.parse(JSON.stringify(C.items.filter(i => PROD[i.c] && i.q > 0))), total, pago: C.pago, entrega: C.entrega,
     costo, ganancia: total - costo, comprobante: '', estado: 'Falta pago' };
+  // 21/12 (5 ventas dobles en la base): si el CRM ya cargó sola esta venta (pagado automático, comprobante "auto:…", 5 días), se corrige
+  // esa con el detalle real y queda pagada (por eso la cargó), en vez de sumar otra
+  const auto = (S.ventas || []).find(x => x.empresa_id === e.id && x.estado !== 'Cancelado' && /^auto:/.test(String(x.comprobante || '')) && String(x.fecha || '') >= sumar(hoy(), -5));
+  if (auto) {
+    Object.assign(auto, { cliente: venta.cliente, telefono: venta.telefono || auto.telefono, direccion: dir, ciudad, items: venta.items, total, pago: C.pago || auto.pago, entrega: C.entrega, costo: null, ganancia: null });
+    guardar(); nota(e.id, 'nota', 'interno', 'Venta corregida a mano: ' + resumenItems(C.items) + ' — ' + pesos(total) + ' (la había cargado sola el CRM, ya pagada)');
+    toast('Corregí la venta que ya estaba cargada (pagada): ' + pesos(total));
+    if (sinIr) return auto; location.hash = '#/ventas'; return;
+  }
   S.ventas.push(venta); guardar();
   nota(e.id, 'nota', 'interno', 'Venta: ' + resumenItems(C.items) + ' — ' + pesos(total));
   // clientes: queda en "Falta pago" hasta que la venta se cobre (ahí pasa sola a Ganado). Revendedores: Ganado directo.
