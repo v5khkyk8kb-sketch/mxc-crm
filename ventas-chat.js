@@ -499,3 +499,73 @@ function envioPOS(v) {
   pintar();
   return caja;
 }
+
+/* ---------- Para recuperar (21/12, Joaquín eligió "Lista para recuperar") ----------
+   En la base: 152 contactos a los que se les pasó precio en 7 días y no compraron. Acá salen los que se quedaron callados:
+   le pasamos un precio ("$…") en los últimos 7 días, lo último lo dijimos nosotros hace más de 12 h, no compró en 14 días,
+   no está Ganado/Perdido ni en "no contactar". Primero los que todavía se pueden escribir desde el CRM (24 h desde su último mensaje).
+   Botones: ir al chat (manda por la API, o plantilla si pasó la ventana), copiar el mensaje sugerido, o "No insistir"
+   (vuelve a aparecer si se le pasa otro precio después). */
+const REC = { diasPrecio: 7, horasCallado: 12, diasSinCompra: 14 };
+const REC_PERF = [[/sauvage/i, 'el Sauvage'], [/polo|blue/i, 'el Polo Blue'], [/my ?way/i, 'el My Way'], [/olymp/i, 'el Olympéa'],
+  [/la vie|vida es bella|belle/i, 'el La Vie Est Belle'], [/invictus/i, 'el Invictus'], [/phantom/i, 'el Phantom'], [/\b212\b/i, 'el 212 VIP Rosé']];
+// solo datos confirmados: $790 hasta el 31/12 (precio del día), Nochebuena si pide antes de las 13 del 24/12
+function textoRecuperar(r) {
+  const nom = String(r.e.nombre || '').replace(/^(IG|FB|WA|TikTok) · /, '').split(/[\s._\d]/)[0];
+  const saludo = nom && /^[a-záéíóúñ]{3,}$/i.test(nom) ? '¡Hola ' + nom.charAt(0).toUpperCase() + nom.slice(1).toLowerCase() + '!' : '¡Hola!';
+  const que = r.perfume ? 'Te guardo ' + r.perfume + ' 💙' : (r.monto || 0) > 990 ? 'Te los guardo 💙' : 'Te lo guardo 💙';
+  const navidad = hoy() <= '2026-12-24' ? ' Si lo pedís antes de las 13 del 24, te llega para Nochebuena 🎄' : '';
+  const precio = hoy() <= '2026-12-31' ? ' Los $790 son hasta el 31/12.' : '';
+  return saludo + ' ¿Pudiste pensarlo? ' + que + precio + navidad;
+}
+let recCache = null, recFirma = '';
+function paraRecuperar() {
+  const msgs = todosMsgs(), firma = msgs.length + '|' + (S.ventas || []).length + '|' + EMP.reduce((a, e) => a + ((e.campos || {}).rec_no ? 1 : 0) + (e.etapa || '').length, 0);
+  if (recCache && firma === recFirma) return recCache;
+  const ahoraT = Date.now(), porEmp = new Map();
+  for (const m of msgs) if (m.empresa_id && m.fecha && ahoraT - rtT(m.fecha) <= 30 * DIA_MS) { const l = porEmp.get(m.empresa_id) || []; l.push(m); porEmp.set(m.empresa_id, l); }
+  const out = [];
+  for (const [id, l] of porEmp) {
+    const e = POR_ID.get(id); if (!e || bloqueada(e) || ['Ganado', 'Perdido'].includes(e.etapa) || esRevendedor(e)) continue;
+    if ((S.ventas || []).some(v => v.empresa_id === id && v.estado !== 'Cancelado' && ahoraT - rtT(v.fecha) <= REC.diasSinCompra * DIA_MS)) continue;
+    const hab = l.filter(m => m.canal !== 'nota' && dirEf(m) !== 'int').sort((a, b) => rtT(a.fecha) - rtT(b.fecha));
+    const ult = hab[hab.length - 1]; if (!ult || dirEf(ult) !== 'out' || ahoraT - rtT(ult.fecha) < REC.horasCallado * 36e5) continue;
+    const precioM = [...hab].reverse().find(m => dirEf(m) === 'out' && vcMonto(m.resumen) && ahoraT - rtT(m.fecha) <= REC.diasPrecio * DIA_MS); if (!precioM) continue;
+    const no = (e.campos || {}).rec_no; if (no && rtT(precioM.fecha) <= rtT(no)) continue;
+    const ultIn = [...hab].reverse().find(m => dirEf(m) === 'in');
+    // el perfume: el mensaje más nuevo del cliente que nombra uno solo
+    let perfume = '';
+    for (const m of [...hab].reverse()) { if (dirEf(m) !== 'in') continue; const hits = REC_PERF.filter(([re]) => re.test(m.resumen || '')); if (hits.length === 1) { perfume = hits[0][1]; break; } if (hits.length > 1) break; }
+    const ventanaH = ultIn && ['whatsapp', 'instagram', 'facebook'].includes(ultIn.canal) ? 24 - (ahoraT - rtT(ultIn.fecha)) / 36e5 : -1;
+    const auto = l.filter(m => m.canal === 'nota' && /^Seguimiento automático/.test(m.resumen || '')).length;
+    out.push({ e, monto: vcMonto(precioM.resumen), precioF: precioM.fecha, ultIn, canal: (ultIn || ult).canal, ventanaH, perfume, auto });
+  }
+  out.sort((a, b) => (b.ventanaH > 0) - (a.ventanaH > 0) || (a.ventanaH > 0 ? a.ventanaH - b.ventanaH : rtT(b.precioF) - rtT(a.precioF)));
+  recFirma = firma; recCache = out; return out;
+}
+function vRecuperar(app) {
+  const l = paraRecuperar(), abiertos = l.filter(r => r.ventanaH > 0).length, plata = l.reduce((a, r) => a + (r.monto || 0), 0);
+  app.append(h('h2', {}, 'Para recuperar'),
+    h('p', { class: 'intro' }, 'Les pasaste precio en los últimos ' + REC.diasPrecio + ' días, no contestaron más y no compraron. Primero van los que todavía se pueden escribir desde el CRM.'),
+    h('p', { class: 'rec-total' }, l.length ? h('b', {}, l.length + (l.length === 1 ? ' cliente' : ' clientes') + ' · ' + pesos(plata) + ' cotizados') : 'Hoy no hay nadie para recuperar ✓',
+      l.length ? h('small', {}, ' · ' + abiertos + (abiertos === 1 ? ' se puede' : ' se pueden') + ' escribir ya') : null));
+  for (const r of l) {
+    const dias = Math.floor((Date.now() - rtT(r.precioF)) / DIA_MS), texto = textoRecuperar(r);
+    const estado = r.ventanaH > 0 ? ['ok', 'Se puede escribir: quedan ' + Math.max(1, Math.floor(r.ventanaH)) + ' h']
+      : r.canal === 'whatsapp' ? ['warn', 'Pasaron las 24 h: por WhatsApp va con plantilla'] : ['', 'Pasaron las 24 h: copiá el mensaje y mandalo desde la app'];
+    const fila = h('div', { class: 'card rec-fila' },
+      h('div', { class: 'row' }, h('a', { class: 'sp', href: '#/hilo/' + r.e.id }, h('b', {}, r.e.nombre || 'Sin nombre')), r.monto ? h('b', {}, pesos(r.monto)) : null),
+      h('small', {}, (NOM_CANAL[r.canal] || r.canal || '') + ' · precio ' + (dias === 0 ? 'hoy' : dias === 1 ? 'ayer' : 'hace ' + dias + ' días') + (r.perfume ? ' · quería ' + r.perfume.replace(/^el /, '') : '') + (r.auto ? ' · ' + r.auto + ' seguimiento' + (r.auto > 1 ? 's' : '') + ' automático' + (r.auto > 1 ? 's' : '') : '')),
+      r.ultIn ? h('small', { class: 'rec-dijo' }, 'Último del cliente: “' + String(r.ultIn.resumen || '').slice(0, 90) + '”') : null,
+      h('span', { class: 'chip ' + estado[0] }, estado[1]),
+      h('div', { class: 'pw-msg' }, texto),
+      h('div', { class: 'row rec-acc' },
+        h('a', { class: 'btn ok', href: '#/hilo/' + r.e.id }, ico('message', 18), ' Ir al chat'),
+        h('button', { type: 'button', onclick: () => copiarTexto(texto, 'Mensaje copiado') }, ico('link', 18), ' Copiar mensaje'),
+        h('button', { type: 'button', class: 'sec', onclick: () => {
+          cambiar(r.e.id, { campos: { ...(r.e.campos || {}), rec_no: new Date().toISOString() } }, ['rec_no']); recCache = null; toast('Listo: no lo vuelvo a mostrar'); fila.remove();
+        } }, 'No insistir')));
+    app.append(fila);
+  }
+}
+Object.assign(VISTAS, { recuperar: vRecuperar });

@@ -249,3 +249,6 @@ button,.btn,a,summary,label,select{touch-action:manipulation}                   
 .pos-chk{display:flex;gap:8px;align-items:center;font-size:14px;margin:4px 0}
 .pos-chk input{width:auto;min-height:0}
 .bruno-caja details{margin-top:6px}.bruno-fila{display:block;padding:2px 0}
+/* Para recuperar (21/12) */
+.rec-fila{display:grid;gap:6px}.rec-fila .chip{justify-self:start}.rec-dijo{opacity:.8;font-style:italic}.rec-acc{flex-wrap:wrap;gap:8px}
+.rec-total{margin:0 0 10px}
