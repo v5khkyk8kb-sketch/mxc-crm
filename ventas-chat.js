@@ -521,14 +521,17 @@ function textoRecuperar(r, d = hoy(), ahoraH = new Date().getHours()) {   // d y
   const que = r.perfume ? 'Te guardo ' + r.perfume + ' 💙' : (r.monto || 0) > 990 ? 'Te los guardo 💙' : 'Te lo guardo 💙';
   let prox = sumar(d, 1); while (!hayReparto(prox)) prox = sumar(prox, 1);
   const proxTxt = prox === sumar(d, 1) ? 'mañana' : 'el ' + DIAS_LARGO[new Date(prox + 'T12:00:00').getDay()].toLowerCase();
-  const entrega = r.zona === 'cadete' ? (hayReparto(d) && ahoraH < 13 ? ' Si me confirmás antes de las 13, te llega hoy.' : ' Confirmando hoy, te llega ' + proxTxt + '.')
-    : r.zona === 'interior' ? ' Al interior va por DAC y llega en 1 o 2 días.' : '';
+  const llega = hayReparto(d) && ahoraH < 13 ? 'te llega hoy' : 'te llega ' + proxTxt;
+  const navidad = d < '2026-12-24' || (d === '2026-12-24' && ahoraH < 13);
+  const entrega = r.zona === 'cadete' ? (hayReparto(d) && ahoraH < 13 ? ' Si me confirmás antes de las 13, te llega hoy.' : ' Confirmando hoy, ' + llega + '.')
+    : r.zona === 'interior' ? ' Al interior va por DAC y llega en 1 o 2 días.'
+    : navidad ? '' : ' En Montevideo, Costa y Las Piedras, ' + (hayReparto(d) && ahoraH < 13 ? 'pedí antes de las 13 y te llega hoy.' : 'confirmando hoy ' + llega + '.');   // sin dato: el gancho de la entrega (auditor 21/12)
   // le cotizamos a $790 y ya es 1/1: se le avisa el precio nuevo antes de "guardárselo" (Ley 17.250)
   if (d >= '2027-01-01' && String(r.precioF).slice(0, 10) < '2027-01-01') return saludo + ' ¿Pudiste pensarlo? 💙 Te aviso que desde el 1/1 cada perfume vuelve a $990.' + entrega;
-  const navidad = d < '2026-12-24' || (d === '2026-12-24' && ahoraH < 13);
+  const precioOk = d < '2026-12-31' || (d === '2026-12-31' && ahoraH < 13);   // la frase del precio se va el 31 a las 13 (auditor 21/12)
   const urgencia = navidad ? (r.zona === 'cadete' ? ' Y lo que pidas antes de las 13 del 24 llega para Nochebuena 🎄'
       : r.zona === 'sin dato' ? ' En Montevideo, Costa y Las Piedras, lo que pidas antes de las 13 del 24 llega para Nochebuena 🎄' : ' Los $790 son hasta el 31/12.')
-    : d <= '2026-12-31' ? ' Los $790 son hasta el 31/12.' : '';
+    : precioOk ? ' Los $790 son hasta el 31/12.' : '';
   return saludo + ' ¿Pudiste pensarlo? ' + que + entrega + urgencia;
 }
 let recCache = null, recFirma = '';
@@ -566,7 +569,8 @@ function vRecuperar(app) {
   for (const r of l) {
     const dias = Math.floor((Date.now() - rtT(r.precioF)) / DIA_MS), texto = textoRecuperar(r);
     const estado = r.ventanaH > 0 ? ['ok', 'Se puede escribir: quedan ' + Math.max(1, Math.floor(r.ventanaH)) + ' h']
-      : r.canal === 'whatsapp' ? ['warn', 'Pasaron las 24 h: por WhatsApp va con plantilla'] : ['', 'Pasaron las 24 h: copiá el mensaje y mandalo desde la app'];
+      // auditor 21/12: no hay plantilla de recuperación aprobada (ni medio de pago en Meta); con Coexistence se escribe desde el celu
+      : r.canal === 'whatsapp' ? ['warn', 'Pasaron las 24 h: copiá el mensaje y mandalo desde el WhatsApp Business del celu'] : ['', 'Pasaron las 24 h: copiá el mensaje y mandalo desde la app de Instagram'];
     const fila = h('div', { class: 'card rec-fila' },
       h('div', { class: 'row' }, h('a', { class: 'sp', href: '#/hilo/' + r.e.id }, h('b', {}, r.e.nombre || 'Sin nombre')), r.monto ? h('b', {}, pesos(r.monto)) : null),
       h('small', {}, (NOM_CANAL[r.canal] || r.canal || '') + (r.zona !== 'sin dato' ? ' · ' + (r.zona === 'cadete' ? 'zona cadete' : 'interior') : '') + ' · precio ' + (dias === 0 ? 'hoy' : dias === 1 ? 'ayer' : 'hace ' + dias + ' días') + (r.perfume ? ' · quería ' + r.perfume.replace(/^el /, '') : '') + (r.auto ? ' · ' + r.auto + ' seguimiento' + (r.auto > 1 ? 's' : '') + ' automático' + (r.auto > 1 ? 's' : '') : '')),
