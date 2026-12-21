@@ -514,9 +514,12 @@ function textoRecuperar(r) {
   const nom = String(r.e.nombre || '').replace(/^(IG|FB|WA|TikTok) · /, '').split(/[\s._\d]/)[0];
   const saludo = nom && /^[a-záéíóúñ]{3,}$/i.test(nom) ? '¡Hola ' + nom.charAt(0).toUpperCase() + nom.slice(1).toLowerCase() + '!' : '¡Hola!';
   const que = r.perfume ? 'Te guardo ' + r.perfume + ' 💙' : (r.monto || 0) > 990 ? 'Te los guardo 💙' : 'Te lo guardo 💙';
-  const navidad = hoy() <= '2026-12-24' ? ' Si lo pedís antes de las 13 del 24, te llega para Nochebuena 🎄' : '';
-  const precio = hoy() <= '2026-12-31' ? ' Los $790 son hasta el 31/12.' : '';
-  return saludo + ' ¿Pudiste pensarlo? ' + que + precio + navidad;
+  // auditor 21/12: Nochebuena solo en Montevideo, Costa y Las Piedras (al interior no se promete fecha) y hasta el 24 a las 13;
+  // una sola urgencia por mensaje: después de Nochebuena, el precio ($790 hasta el 31/12)
+  const navidad = hoy() < '2026-12-24' || (hoy() === '2026-12-24' && new Date().getHours() < 13);
+  const urgencia = navidad ? ' En Montevideo, Costa y Las Piedras, lo que pidas antes de las 13 del 24 llega para Nochebuena 🎄'
+    : hoy() <= '2026-12-31' ? ' Los $790 son hasta el 31/12.' : '';
+  return saludo + ' ¿Pudiste pensarlo? ' + que + urgencia;
 }
 let recCache = null, recFirma = '';
 function paraRecuperar() {
