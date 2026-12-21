@@ -532,7 +532,7 @@ function textoRecuperar(r, d = hoy(), ahoraH = new Date().getHours()) {   // d y
     : navidad ? '' : ' En Montevideo, Costa y Las Piedras, ' + (hayReparto(d) && ahoraH < 13 ? 'pedí antes de las 13 y te llega hoy.' : 'confirmando hoy ' + llega + '.');   // sin dato: el gancho de la entrega (auditor 21/12)
   // le cotizamos a $790 y ya es 1/1: se le avisa el precio nuevo antes de "guardárselo" (Ley 17.250)
   if (d >= '2027-01-01' && String(r.precioF).slice(0, 10) < '2027-01-01') return saludo + ' ¿Pudiste pensarlo? 💙 Te aviso que desde el 1/1 cada perfume vuelve a $990.' + entrega;
-  const precioOk = d < '2026-12-31' || (d === '2026-12-31' && ahoraH < 13);   // la frase del precio se va el 31 a las 13 (auditor 21/12)
+  const precioOk = d <= '2026-12-31';   // Joaquín 21/12: confirma el 31 → paga $790 aunque pague o reciba el 2/1
   const urgencia = navidad ? (r.zona === 'cadete' ? ' Y lo que pidas antes de las 13 del 24 llega para Nochebuena 🎄'
       : r.zona === 'sin dato' ? ' En Montevideo, Costa y Las Piedras, lo que pidas antes de las 13 del 24 llega para Nochebuena 🎄' : ' Los $790 son hasta el 31/12.')
     : precioOk ? ' Los $790 son hasta el 31/12.' : '';
