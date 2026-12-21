@@ -64,6 +64,9 @@ function ventasChat() {
 }
 const vcSuma = l => l.reduce((a, v) => a + (v.monto || 0), 0);
 
+// 21/12 (Joaquín: "Sí, agregala"): de dónde vino el cliente, para medir qué canal vende de verdad (43 de ~60 ventas no tenían origen)
+const ORIGENES_CLIENTE = ['Anuncio de Instagram', 'Instagram sin anuncio', 'Recomendación', 'Google', 'WhatsApp', 'Otro'];
+
 /* Cargar una venta en 2 toques: cuántos perfumes, el total y si ya pagó. Sin ventanas emergentes. */
 function formVentaRapida(e, o = {}) {
   const fecha = o.fecha || hoy(), respeta = promoDic(e, fecha), pu = respeta === 'confirmo' ? PRECIO.promo : precioUnidad(fecha);
@@ -92,12 +95,22 @@ function formVentaRapida(e, o = {}) {
     posZona.hidden = !ev.target.checked; if (!ev.target.checked) posDia = null;
     if (ev.target.checked && est) { estado = 'Falta pago'; [...est.children].forEach(b => b.setAttribute('aria-checked', String(b.textContent === 'Falta pagar'))); }
   } }), ' Paga con POS al recibir (le avisamos a las 9:00 y a las 14:00)');
+  // origen: se pregunta una sola vez por cliente (queda en campos.conocio). Si escribió desde un anuncio (el webhook guardó
+  // campos.anuncio), ya viene marcado "Anuncio de Instagram" y basta con guardar.
+  const ce = e.campos || {};
+  let conocio = ce.conocio || (ce.anuncio ? ORIGENES_CLIENTE[0] : '');
+  const orig = ce.conocio ? null : h('div', { class: 'seg', role: 'radiogroup', 'aria-label': '¿De dónde vino el cliente?' }, ORIGENES_CLIENTE.map(t =>
+    h('button', { type: 'button', role: 'radio', 'aria-checked': String(t === conocio), onclick: ev => {
+      conocio = t; [...orig.children].forEach(b => b.setAttribute('aria-checked', String(b === ev.currentTarget)));
+    } }, t)));
   return h('form', { class: 'venta-rapida', onsubmit: ev => {
     ev.preventDefault();
     const u = Math.max(1, Math.round(+uni.value) || 1), total = +String(tot.value).replace(/[^\d]/g, '');
     if (!total) { tot.focus(); return toast('Poné el total que cobraste'); }
     if (posChk && posChk.querySelector('input').checked && !posDia) return toast('Elegí qué día sale con el cadete');
+    if (orig && !conocio) return toast('Elegí de dónde vino el cliente');
     guardarB.disabled = true;
+    if (orig) cambiar(e.id, { campos: { ...(e.campos || {}), conocio } }, ['conocio']);
     const costo = u * PRODUCTOS[0].cu + COSTO_BRUNO;   // perfumes ($210,06 c/u, el mismo costo que usa Cotizar) + Bruno $50; la entrega no figura en el chat
     // Bruno (21/12): "quedan doble si los paso yo y también son automáticos". Si el CRM ya cargó sola una venta de este cliente
     // (pagado automático, comprobante "auto:…") en los últimos 5 días, se corrige esa con lo que pone Bruno en vez de crear otra.
@@ -121,7 +134,8 @@ function formVentaRapida(e, o = {}) {
     if (COBRADA.includes(venta.estado) && typeof cerrarPedido === 'function') cerrarPedido(ahoraE);   // pagó: el pedido pendiente queda cumplido
     toast((COBRADA.includes(venta.estado) ? 'Pagado: ' : 'Venta guardada: ') + pesos(total));
     if (o.alGuardar) o.alGuardar(venta); else ruta();
-  } }, h('label', {}, 'Perfumes', uni), h('label', {}, 'Total $', tot), respeta ? h('div', { class: 'banner warn aviso-promo' }, AVISO_PROMO[respeta]) : null, est ? h('div', { class: 'campo-estado' }, h('span', {}, 'Estado'), est) : null, posChk, posZona, guardarB);
+  } }, h('label', {}, 'Perfumes', uni), h('label', {}, 'Total $', tot), respeta ? h('div', { class: 'banner warn aviso-promo' }, AVISO_PROMO[respeta]) : null, est ? h('div', { class: 'campo-estado' }, h('span', {}, 'Estado'), est) : null,
+    orig ? h('div', { class: 'campo-estado' }, h('span', {}, '¿De dónde vino?'), orig) : null, posChk, posZona, guardarB);
 }
 
 // lo que se le dijo en el chat, para prellenar la venta desde la conversación

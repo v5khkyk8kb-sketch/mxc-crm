@@ -91,6 +91,17 @@ function seccionCanalesVenta(app) {
   app.append(h('div', { class: 'card gpp' }, h('table', {}, h('thead', {}, h('tr', {}, ['Canal', 'Ventas', 'Vendido', '% del total', 'Ganancia'].map(t => h('th', {}, t)))),
     h('tbody', {}, filas.map(([c, f]) => h('tr', {}, h('td', {}, NOM_CANAL[c] || c.replace(/_/g, ' ')), h('td', {}, f.n), h('td', {}, pesos(f.t)), h('td', {}, tot ? Math.round(f.t / tot * 100) + '%' : '—'), h('td', {}, pesos(f.gan)))))),
     h('small', {}, 'Canal = por donde el cliente te escribió por primera vez (si no hay mensajes, el origen de su ficha).')));
+  // 21/12: cómo nos conoció (lo que se marca al cargar la venta; si escribió desde un anuncio y no se marcó, cuenta como anuncio)
+  const cn = {};
+  for (const v of l) {
+    const ce = ((POR_ID.get(v.empresa_id) || {}).campos) || {}, k = ce.conocio || (ce.anuncio ? 'Anuncio de Instagram' : 'Sin dato');
+    const f = cn[k] || (cn[k] = { n: 0, t: 0 }); f.n++; f.t += +v.total || 0;
+  }
+  const filasC = Object.entries(cn).sort((a, b) => (a[0] === 'Sin dato') - (b[0] === 'Sin dato') || b[1].t - a[1].t);
+  app.append(h('h3', {}, 'Cómo nos conocieron'), h('div', { class: 'card web-origen' },
+    ...filasC.map(([k, f]) => h('div', { class: 'row web-origen-fila' }, h('b', { class: 'sp' }, k),
+      h('span', {}, f.n + (f.n === 1 ? ' venta · ' : ' ventas · ') + pesos(f.t) + (tot ? ' · ' + Math.round(f.t / tot * 100) + '%' : '')))),
+    h('small', {}, 'Se marca al cargar la venta (una vez por cliente). "Sin dato": ventas de antes del 21/12 o cargadas solas por el CRM.')));
   // las de la página (16/12): de dónde llegó cada una (Instagram, una historia, Google…), según el link por el que entró
   const web = l.filter(v => String(v.externo_id || '').startsWith('web:'));
   if (!web.length) return;
