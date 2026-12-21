@@ -532,6 +532,13 @@ function textoRecuperar(r, d = hoy(), ahoraH = new Date().getHours()) {   // d y
     : navidad ? '' : ' En Montevideo, Costa y Las Piedras, ' + (hayReparto(d) && ahoraH < 13 ? 'pedí antes de las 13 y te llega hoy.' : 'si lo pedís hoy, ' + llega + '.');   // sin dato: el gancho de la entrega (auditor 21/12)
   // le cotizamos a $790 y ya es 1/1: se le avisa el precio nuevo antes de "guardárselo" (Ley 17.250)
   if (d >= '2027-01-01' && String(r.precioF).slice(0, 10) < '2027-01-01') return saludo + ' ¿Pudiste pensarlo? 💙 Te aviso que desde el 1/1 cada perfume vuelve a $990.' + entrega;
+  // 31/12, último día a $790 (Joaquín 21/12: "Sí, hay reparto" ese día; confirma el 31 → paga $790 aunque sea de tarde). Una sola urgencia, con fecha real
+  if (d === '2026-12-31') {
+    const ent31 = r.zona === 'cadete' ? (ahoraH < 13 ? ' Si confirmás antes de las 13, te llega hoy.' : ' Si lo pedís hoy, ' + llega + '.')
+      : r.zona === 'interior' ? ' Al interior va por DAC: llega en 1 o 2 días y el envío sale entre $220 y $250.'
+      : ahoraH < 13 ? ' En Montevideo, Costa y Las Piedras, si confirmás antes de las 13 te llega hoy.' : '';
+    return (saludo + ' Hoy es el último día a $790 💙 ' + que.replace(/^Te (lo|los) guardo 💙 ?|^Te guardo (.+?) 💙 ?/, (m, a1, a2) => a2 ? 'Te guardo ' + a2 + '.' : '').trim() + ent31 + ' Mañana vuelve a $990.').replace(/\s{2,}/g, ' ');
+  }
   const precioOk = d <= '2026-12-31';   // Joaquín 21/12: confirma el 31 → paga $790 aunque pague o reciba el 2/1
   const urgencia = navidad ? (r.zona === 'cadete' ? ' Y lo que pidas antes de las 13 del 24 llega para Nochebuena 🎄'
       : r.zona === 'sin dato' ? ' En Montevideo, Costa y Las Piedras, lo que pidas antes de las 13 del 24 llega para Nochebuena 🎄' : ' Confirmando hasta el 31/12 te queda a $790 (después vuelve a $990).')
@@ -568,6 +575,7 @@ function vRecuperar(app) {
   const l = paraRecuperar(), abiertos = l.filter(r => r.ventanaH > 0).length, plata = l.reduce((a, r) => a + (r.monto || 0), 0);
   app.append(h('h2', {}, 'Para recuperar'),
     h('p', { class: 'intro' }, 'Les pasaste precio en los últimos ' + REC.diasPrecio + ' días, no contestaron más y no compraron. Primero van los que todavía se pueden escribir desde el CRM.'),
+    hoy() === '2026-12-31' ? h('div', { class: 'banner warn' }, '💸 Hoy es el último día a $790: el mensaje ya lo dice. Mejor antes de las 13, así les llega hoy.') : null,
     h('p', { class: 'rec-total' }, l.length ? h('b', {}, l.length + (l.length === 1 ? ' cliente' : ' clientes') + ' · ' + pesos(plata) + ' cotizados') : 'Hoy no hay nadie para recuperar ✓',
       l.length ? h('small', {}, ' · ' + abiertos + (abiertos === 1 ? ' se puede' : ' se pueden') + ' escribir ya') : null));
   for (const r of l) {
