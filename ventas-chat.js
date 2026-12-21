@@ -516,15 +516,19 @@ const REC_INTERIOR = /(interior|\bdac\b|agencia)/i;
 const zonaRecuperar = (e, txt) => { const z = [e.departamento, e.localidad, e.direccion, txt].join(' ');
   return REC_INTERIOR.test(z) || FUERA_ZONA.test(z) ? 'interior' : REC_CADETE.test(z) ? 'cadete' : 'sin dato'; };
 function textoRecuperar(r, d = hoy(), ahoraH = new Date().getHours()) {   // d y ahoraH: para probar otros días
-  const nom = String(r.e.nombre || '').replace(/^(IG|FB|WA|TikTok) · /, '').split(/[\s._\d]/)[0];
-  const saludo = nom && /^[a-záéíóúñ]{3,}$/i.test(nom) ? '¡Hola ' + nom.charAt(0).toUpperCase() + nom.slice(1).toLowerCase() + '!' : '¡Hola!';
-  const que = r.perfume ? 'Te guardo ' + r.perfume + ' 💙' : (r.monto || 0) > 990 ? 'Te los guardo 💙' : 'Te lo guardo 💙';
+  // auditor 21/12: con un usuario de IG pegado ("¡Hola Juliocastiglioni!") se nota la máquina. Nombre cargado → su primera palabra;
+  // usuario (IG · …) → solo si la primera parte tiene hasta 8 letras ("diego.perez" → Diego). Si no, "¡Hola!"
+  const crudo = String(r.e.nombre || ''), esUsuario = /^(IG|FB|WA|TikTok) · /.test(crudo);
+  const nom = crudo.replace(/^(IG|FB|WA|TikTok) · /, '').split(/[\s._\d-]/)[0];
+  const saludo = nom && /^[a-záéíóúñ]{3,}$/i.test(nom) && (!esUsuario || nom.length <= 8) ? '¡Hola ' + nom.charAt(0).toUpperCase() + nom.slice(1).toLowerCase() + '!' : '¡Hola!';
+  const que = (r.perfume ? 'Te guardo ' + r.perfume + ' 💙' : (r.monto || 0) > 990 ? 'Te los guardo 💙' : 'Te lo guardo 💙')
+    + ((r.monto || 0) >= 1580 && r.zona === 'cadete' ? ' El envío te sale gratis.' : '');   // 2 o más en la zona del cadete (auditor 21/12)
   let prox = sumar(d, 1); while (!hayReparto(prox)) prox = sumar(prox, 1);
   const proxTxt = prox === sumar(d, 1) ? 'mañana' : 'el ' + DIAS_LARGO[new Date(prox + 'T12:00:00').getDay()].toLowerCase();
   const llega = hayReparto(d) && ahoraH < 13 ? 'te llega hoy' : 'te llega ' + proxTxt;
   const navidad = d < '2026-12-24' || (d === '2026-12-24' && ahoraH < 13);
   const entrega = r.zona === 'cadete' ? (hayReparto(d) && ahoraH < 13 ? ' Si me confirmás antes de las 13, te llega hoy.' : ' Confirmando hoy, ' + llega + '.')
-    : r.zona === 'interior' ? ' Al interior va por DAC y llega en 1 o 2 días.'
+    : r.zona === 'interior' ? ' Al interior va por DAC: llega en 1 o 2 días y el envío sale entre $220 y $250.'
     : navidad ? '' : ' En Montevideo, Costa y Las Piedras, ' + (hayReparto(d) && ahoraH < 13 ? 'pedí antes de las 13 y te llega hoy.' : 'confirmando hoy ' + llega + '.');   // sin dato: el gancho de la entrega (auditor 21/12)
   // le cotizamos a $790 y ya es 1/1: se le avisa el precio nuevo antes de "guardárselo" (Ley 17.250)
   if (d >= '2027-01-01' && String(r.precioF).slice(0, 10) < '2027-01-01') return saludo + ' ¿Pudiste pensarlo? 💙 Te aviso que desde el 1/1 cada perfume vuelve a $990.' + entrega;
