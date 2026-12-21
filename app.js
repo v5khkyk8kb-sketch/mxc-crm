@@ -798,6 +798,7 @@ function vVentas(app, arg) {
     kpi(gan.length ? pesos(gan.reduce((a, v) => a + v.ganancia, 0)) : '—', 'ganancia del mes (ya descontadas comisiones)'),
     kpi(S.ventas.filter(v => v.estado === 'Falta pago').length, 'falta pago', S.ventas.some(v => v.estado === 'Falta pago') ? 'bad' : '', '#/ventas/falta')));
   if (typeof bloqueVentasChat === 'function') bloqueVentasChat(app);
+  bloqueViejasParaEnviar(app);
   // los números van DESPUÉS de la lista (8/12): en el celular la lista de ventas quedaba al fondo de todo
   const analisis = h('div', { id: 'ventas-numeros' });
   analisis.append(h('h2', {}, 'Números del negocio'), graficoVentas(act));
@@ -1118,3 +1119,33 @@ async function tokenSesion() {            // token de la sesión actual; si venc
   window.addEventListener('hashchange', ruta); ruta();
   if (db) { activarTiempoReal(); if (window.Notification && Notification.permission === 'granted') suscribirPush(false); }
 })();
+
+
+/* Ventas viejas en "Para enviar" (21/12, Joaquín: "Sí, sumalo"). Había 29 con 3 días o más: ya entregadas sin marcar, que inflan
+   "pagadas para enviar". Las lista (todas tildadas) y las marca Entregado de una. La fecha de entrega se estima: el día del envío con POS
+   si lo tiene, si no el día siguiente a la venta (2 días si va por DAC o agencia), nunca después de hoy. Entregado no le escribe al
+   cliente; a los 3 días sale el aviso de reseña de la posventa, como con cualquier entrega. */
+const VIEJA_DIAS = 3;
+const viejasParaEnviar = () => (S.ventas || []).filter(v => v.estado === 'Para enviar' && String(v.fecha || '') <= sumar(hoy(), -VIEJA_DIAS)
+  && !(v.envio_fecha && String(v.envio_fecha) >= sumar(hoy(), -1))).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+const entregaEstimada = v => { const e = v.envio_fecha || sumar(String(v.fecha).slice(0, 10), /dac|agencia|interior/i.test(v.entrega || '') ? 2 : 1); return e > hoy() ? hoy() : e; };
+function bloqueViejasParaEnviar(app) {
+  const l = viejasParaEnviar(); if (!l.length) return;
+  const marcadas = new Set(l.map(v => v.id));
+  const boton = h('button', { type: 'button', class: 'ok' });
+  const contar = () => { boton.textContent = '✓ Marcar ' + marcadas.size + (marcadas.size === 1 ? ' como entregada' : ' como entregadas'); boton.disabled = !marcadas.size; };
+  const filas = l.map(v => h('label', { class: 'vieja-fila' }, h('input', { type: 'checkbox', checked: true, onchange: ev => { ev.target.checked ? marcadas.add(v.id) : marcadas.delete(v.id); contar(); } }),
+    h('span', { class: 'sp' }, h('b', {}, v.cliente), h('small', {}, fmtF(v.fecha) + ' · ' + pesos(v.total) + (v.entrega ? ' · ' + String(v.entrega).split(' (')[0] : ''))),
+    h('small', {}, 'hace ' + Math.round((Date.parse(hoy()) - Date.parse(String(v.fecha).slice(0, 10))) / 864e5) + ' días')));
+  boton.onclick = () => {
+    const sel = l.filter(v => marcadas.has(v.id)); if (!sel.length) return;
+    if (!confirm('¿Marcar ' + sel.length + (sel.length === 1 ? ' venta' : ' ventas') + ' como entregada' + (sel.length === 1 ? '' : 's') + '? No se le escribe a ningún cliente.')) return;
+    for (const v of sel) { v.estado = 'Entregado'; v.entregado_en = entregaEstimada(v); etapaSegunVenta(v); }
+    guardar(); toast(sel.length + (sel.length === 1 ? ' venta marcada como entregada' : ' ventas marcadas como entregadas')); ruta();
+  };
+  contar();
+  app.append(h('details', { class: 'card viejas-enviar', open: true },
+    h('summary', {}, h('b', {}, '📦 ' + l.length + (l.length === 1 ? ' venta lleva' : ' ventas llevan') + ' ' + VIEJA_DIAS + ' días o más en "Para enviar"'),
+      h('small', {}, ' Si ya llegaron, marcalas entregadas. Destildá las que todavía no salieron.')),
+    ...filas, h('div', { class: 'row' }, boton)));
+}
