@@ -45,6 +45,12 @@ const PRECIO = {
   recompra: 10 };                          // % para quien ya compró (desde el 27/10)
 const precioUnidad = (fecha = hoy()) => String(fecha).slice(0, 10) <= PRECIO.promoHasta ? PRECIO.promo : PRECIO.lista;
 const enPromo = (fecha = hoy()) => precioUnidad(fecha) < PRECIO.lista;
+// Joaquín (21/12): "Paga $790" el que confirmó el 31/12 aunque pague o reciba después. Del 1/1 al 7/1, si en el chat le pasamos $790
+// ($790, $1.580 o $2.370) del 17/12 al 31/12, el CRM sugiere $790 y lo avisa en pantalla (auditor: Bruno no lee ESTADO.md)
+const RESPETA_HASTA = '2027-01-07', RX_PROMO = /\$ ?(790|1\.?580|2\.?370)\b/;
+const cotizoPromo = (e, fecha = hoy()) => !!e && fecha > PRECIO.promoHasta && fecha <= RESPETA_HASTA && todosMsgs().some(m => m.empresa_id === e.id
+  && dirEf(m) === 'out' && RX_PROMO.test(m.resumen || '') && String(m.fecha).slice(0, 10) <= PRECIO.promoHasta && String(m.fecha).slice(0, 10) >= '2026-12-17');
+const AVISO_PROMO = 'Le cotizaste $790 el 31/12 o antes: si confirmó ese día, se le respeta $790.';
 // costos reales (17/12, Joaquín: "8006 los 100… el perfume en sí, no solo el frasco, nos sale 130" → "1 sí, 2 venta"): cada perfume
 // $210,06 (frasco $80,06 + perfume $130) y Bruno $50 por cada venta cerrada por chat. Los mismos que usa la base (conexión 41).
 const COSTO_PERFUME = 210.06, COSTO_BRUNO = 50;
@@ -76,7 +82,7 @@ function descRecompra(unidades, compro) {
 function calcular(items, descManual, entrega, e) {
   const validas = (items || []).filter(i => PROD[i.c] && i.q > 0);
   const unidades = validas.reduce((a, i) => a + i.q, 0), mayorista = unidades >= PRECIO.mayoristaDesde;
-  const pu = mayorista ? PRECIO.mayorista : precioUnidad();
+  const pu = mayorista ? PRECIO.mayorista : cotizoPromo(e) ? PRECIO.promo : precioUnidad();
   const lineas = validas.map(i => ({ ...i, prod: PROD[i.c], pu, sub: pu * i.q }));
   const auto = descRecompra(unidades, yaCompro(e)), desc = Math.max(0, Math.min(20, descManual != null && descManual !== '' ? (+descManual || 0) : auto));
   const bruto = lineas.reduce((a, l) => a + l.sub, 0), descMonto = Math.round(bruto * desc / 100), envio = lineas.length ? envioDe(entrega, unidades) : 0;
