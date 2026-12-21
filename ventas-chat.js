@@ -66,7 +66,7 @@ const vcSuma = l => l.reduce((a, v) => a + (v.monto || 0), 0);
 
 /* Cargar una venta en 2 toques: cuántos perfumes, el total y si ya pagó. Sin ventanas emergentes. */
 function formVentaRapida(e, o = {}) {
-  const fecha = o.fecha || hoy(), respeta = cotizoPromo(e, fecha), pu = respeta ? PRECIO.promo : precioUnidad(fecha);
+  const fecha = o.fecha || hoy(), respeta = promoDic(e, fecha), pu = respeta === 'confirmo' ? PRECIO.promo : precioUnidad(fecha);
   const sugerido = u => u >= PRECIO.mayoristaDesde ? u * PRECIO.mayorista : u * pu;   // solo precios confirmados (app.js → PRECIO)
   const uIni = o.monto && o.monto % pu === 0 ? o.monto / pu
     : o.monto && o.monto % PRECIO.mayorista === 0 && o.monto / PRECIO.mayorista >= PRECIO.mayoristaDesde ? o.monto / PRECIO.mayorista : 1;
@@ -121,7 +121,7 @@ function formVentaRapida(e, o = {}) {
     if (COBRADA.includes(venta.estado) && typeof cerrarPedido === 'function') cerrarPedido(ahoraE);   // pagó: el pedido pendiente queda cumplido
     toast((COBRADA.includes(venta.estado) ? 'Pagado: ' : 'Venta guardada: ') + pesos(total));
     if (o.alGuardar) o.alGuardar(venta); else ruta();
-  } }, h('label', {}, 'Perfumes', uni), h('label', {}, 'Total $', tot), respeta ? h('div', { class: 'banner warn aviso-promo' }, AVISO_PROMO) : null, est ? h('div', { class: 'campo-estado' }, h('span', {}, 'Estado'), est) : null, posChk, posZona, guardarB);
+  } }, h('label', {}, 'Perfumes', uni), h('label', {}, 'Total $', tot), respeta ? h('div', { class: 'banner warn aviso-promo' }, AVISO_PROMO[respeta]) : null, est ? h('div', { class: 'campo-estado' }, h('span', {}, 'Estado'), est) : null, posChk, posZona, guardarB);
 }
 
 // lo que se le dijo en el chat, para prellenar la venta desde la conversación
@@ -527,15 +527,15 @@ function textoRecuperar(r, d = hoy(), ahoraH = new Date().getHours()) {   // d y
   const proxTxt = prox === sumar(d, 1) ? 'mañana' : 'el ' + DIAS_LARGO[new Date(prox + 'T12:00:00').getDay()].toLowerCase();
   const llega = hayReparto(d) && ahoraH < 13 ? 'te llega hoy' : 'te llega ' + proxTxt;
   const navidad = d < '2026-12-24' || (d === '2026-12-24' && ahoraH < 13);
-  const entrega = r.zona === 'cadete' ? (hayReparto(d) && ahoraH < 13 ? ' Si me confirmás antes de las 13, te llega hoy.' : ' Confirmando hoy, ' + llega + '.')
+  const entrega = r.zona === 'cadete' ? (hayReparto(d) && ahoraH < 13 ? ' Si me confirmás antes de las 13, te llega hoy.' : ' Si lo pedís hoy, ' + llega + '.')
     : r.zona === 'interior' ? ' Al interior va por DAC: llega en 1 o 2 días y el envío sale entre $220 y $250.'
-    : navidad ? '' : ' En Montevideo, Costa y Las Piedras, ' + (hayReparto(d) && ahoraH < 13 ? 'pedí antes de las 13 y te llega hoy.' : 'confirmando hoy ' + llega + '.');   // sin dato: el gancho de la entrega (auditor 21/12)
+    : navidad ? '' : ' En Montevideo, Costa y Las Piedras, ' + (hayReparto(d) && ahoraH < 13 ? 'pedí antes de las 13 y te llega hoy.' : 'si lo pedís hoy, ' + llega + '.');   // sin dato: el gancho de la entrega (auditor 21/12)
   // le cotizamos a $790 y ya es 1/1: se le avisa el precio nuevo antes de "guardárselo" (Ley 17.250)
   if (d >= '2027-01-01' && String(r.precioF).slice(0, 10) < '2027-01-01') return saludo + ' ¿Pudiste pensarlo? 💙 Te aviso que desde el 1/1 cada perfume vuelve a $990.' + entrega;
   const precioOk = d <= '2026-12-31';   // Joaquín 21/12: confirma el 31 → paga $790 aunque pague o reciba el 2/1
   const urgencia = navidad ? (r.zona === 'cadete' ? ' Y lo que pidas antes de las 13 del 24 llega para Nochebuena 🎄'
-      : r.zona === 'sin dato' ? ' En Montevideo, Costa y Las Piedras, lo que pidas antes de las 13 del 24 llega para Nochebuena 🎄' : ' Los $790 son confirmando hasta el 31/12.')
-    : precioOk ? ' Los $790 son confirmando hasta el 31/12.' : '';
+      : r.zona === 'sin dato' ? ' En Montevideo, Costa y Las Piedras, lo que pidas antes de las 13 del 24 llega para Nochebuena 🎄' : ' Confirmando hasta el 31/12 te queda a $790 (después vuelve a $990).')
+    : precioOk ? ' Confirmando hasta el 31/12 te queda a $790 (después vuelve a $990).' : '';
   return saludo + ' ¿Pudiste pensarlo? ' + que + entrega + urgencia;
 }
 let recCache = null, recFirma = '';
