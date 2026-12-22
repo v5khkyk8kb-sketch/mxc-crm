@@ -39,8 +39,8 @@ const TIPO_NOM = { seguimiento: 'Seguimiento', llamada: 'Llamada', visita: 'Visi
 /* ---------- catálogo y precios (ADAPTAR_A_MXC.md §1, decisión del 30/11/2026) ---------- */
 // Los 8 perfumes son inspiraciones: nunca se dicen "originales" (si preguntan: "son inspiraciones exactas").
 const PRECIO = {
-  lista: 990,                              // precio real desde el 1/1/2027
-  promo: 790, promoHasta: '2026-12-31',    // diciembre 2026: $790, mostrado como "antes $990"
+  lista: 790,                              // Joaquín 22/12: "Sigue a $790" → se cancela la suba a $990 del 1/1/2027. Precio fijo, sin "antes $990"
+  promo: 790, promoHasta: '2026-12-31',    // queda por compatibilidad: con lista = promo no hay tachado ni urgencia de precio
   mayorista: 550, mayoristaDesde: 8,       // $550 c/u desde 8 perfumes, mismo precio aunque sean 20 o más. Sin factura.
   recompra: 10 };                          // % para quien ya compró (desde el 27/10)
 const precioUnidad = (fecha = hoy()) => String(fecha).slice(0, 10) <= PRECIO.promoHasta ? PRECIO.promo : PRECIO.lista;
@@ -52,6 +52,7 @@ const enPromo = (fecha = hoy()) => precioUnidad(fecha) < PRECIO.lista;
 const RESPETA_HASTA = '2027-01-07', RX_PROMO = /\$ ?(790|1\.?580|2\.?370)\b/;
 const RX_CONFIRMA = /^(s[ií]+|dale|ok|okey|listo|perfecto|bueno)\b|lo quiero|los quiero|confirm|me lo (mand|llev|qued)|me los (mand|llev|qued)|quiero (el|los|uno|dos|tres|[23])\b|p[aá]same (la cuenta|los datos)|ya (te )?transfer|comprobante|ya pagu[eé]/i;
 function promoDic(e, fecha = hoy()) {
+  if (PRECIO.promo >= PRECIO.lista) return null;   // 22/12: sin suba de precio no hay nada que respetar
   if (!e || fecha <= PRECIO.promoHasta || fecha > RESPETA_HASTA) return null;
   const dia = m => String(m.fecha).slice(0, 10), l = todosMsgs().filter(m => m.empresa_id === e.id && m.fecha);
   const cot = l.filter(m => dirEf(m) === 'out' && RX_PROMO.test(m.resumen || '') && dia(m) >= '2026-12-17' && dia(m) <= PRECIO.promoHasta)
@@ -70,7 +71,7 @@ const COSTO_PERFUME = 210.06, COSTO_BRUNO = 50;
 const PRODUCTOS = [
   ['MXC-INV', 'MXC Invictus', 'Hombre'], ['MXC-PHA', 'MXC Phantom', 'Hombre'], ['MXC-SAU', 'MXC Sauvage', 'Hombre'], ['MXC-POL', 'MXC Polo Blue', 'Hombre'],
   ['MXC-OLY', 'MXC Olympéa', 'Mujer'], ['MXC-MYW', 'MXC My Way', 'Mujer'], ['MXC-LVB', 'MXC La Vie Est Belle', 'Mujer'], ['MXC-212', 'MXC 212 VIP Rosé', 'Mujer']
-].map(([c, n, g]) => ({ c, n, g, cat: 'perfume', cu: COSTO_PERFUME, get p() { return precioUnidad(); } }));   // p = precio de hoy (pasa solo a $990 el 1/1/2027); costo COSTO_PERFUME
+].map(([c, n, g]) => ({ c, n, g, cat: 'perfume', cu: COSTO_PERFUME, get p() { return precioUnidad(); } }));   // p = precio de hoy ($790 fijo desde el 22/12); costo COSTO_PERFUME
 const PROD = Object.fromEntries(PRODUCTOS.map(p => [p.c, p]));
 const PAGOS = ['Transferencia', 'Abitab/RedPagos', 'Link de Mercado Pago (con recargo)', 'POS al recibir (solo zona cadete, crédito sin recargo)'];   // sin efectivo
 const ENTREGAS = ['Cadete (Montevideo, Ciudad de la Costa, Las Piedras)', 'Interior por agencia (paga el cliente)', 'Retiro en El Pinar (Animal Club)'];

@@ -381,7 +381,7 @@ function vLinks(app) {
     zona.replaceChildren(
       ...ZONAS_LINK.map(([k, tit, sub]) => h('section', { class: 'links-zona', 'aria-label': tit }, h('h3', {}, tit), h('small', { class: 'directo' }, sub),
         ...j.links.filter(l => l.zona === k).sort((a, b) => a.n - b.n).map(tarjeta))),
-      h('small', { class: 'directo' }, (promo ? 'Precios de diciembre (' + pesos(j.unidad) + ' cada uno). El 1/1 los links se rehacen solos con el precio nuevo. ' : 'Precio: ' + pesos(j.unidad) + ' cada uno. ')
+      h('small', { class: 'directo' }, ('Precio: ' + pesos(j.unidad) + ' cada uno. ')
         + (j.recargo ? 'Incluyen ' + pesos(j.recargo) + ' de recargo por pagar con Mercado Pago (en la web no hay recargo). ' : 'Sin recargo. ') + 'Cuando alguien paga con uno de estos links te llega el aviso "PAGO SIN ASIGNAR": lo asignás a su venta en Ventas → Pagos de Mercado Pago.'),
       h('div', { class: 'row' }, h('button', { type: 'button', class: 'sec', onclick: async ev => {
         if (!confirm('¿Crear links nuevos? Los de ahora siguen andando, pero conviene pasar los nuevos.')) return;
