@@ -282,7 +282,7 @@ function avisoStock(items) {
 function seccionStock(app) {
   if (!db) return;
   const zona = h('div', { class: 'card' }, esqueleto(2));
-  app.append(h('h2', {}, 'Stock'), h('small', { class: 'directo' }, 'Este es el stock de MXC. Cada venta descuenta sola, una cancelada devuelve, y al llegar al mínimo te avisa. Corregilo a mano cuando repongas. Debajo de cada perfume se ve lo que dice la planilla del cadete, solo de referencia: no cambia estos números.'), zona);
+  app.append(h('h2', {}, 'Stock'), h('small', { class: 'directo' }, 'Este es el stock de MXC. Suma con lo que se fabrica (cuadro de al lado) y resta con cada venta; una venta cancelada devuelve. Los números no se cambian a mano: si hay que corregir uno, pedíselo a Joaquín. Debajo de cada perfume se ve la planilla del cadete, solo de referencia.'), zona);
   Promise.all([cargarStock(true), cargarPlanilla().catch(() => null)]).then(([st]) => {
     if (!document.body.contains(zona)) return;
     zona.replaceChildren(h('table', { class: 'stock' }, h('thead', {}, h('tr', {}, ['Producto', 'Hay', 'Avisar con'].map(t => h('th', {}, t)))),
@@ -298,7 +298,8 @@ function seccionStock(app) {
           if (iStock) iStock.classList.toggle('cero', p.stock != null && p.stock <= p.stock_min);   // rojo si quedó en el mínimo (también al cambiar el mínimo)
           if (campo === 'stock' && nuevo !== v) { el.value = nuevo ?? ''; toast('Se vendió algo mientras tanto: quedan ' + nuevo); } else toast(campo === 'stock' ? 'Stock guardado' : 'Mínimo guardado');
         };
-        const iS = h('input', { type: 'number', min: 0, inputmode: 'numeric', placeholder: '—', value: p.stock ?? '', 'aria-label': 'Unidades de ' + p.nombre, class: p.stock != null && p.stock <= p.stock_min ? 'cero' : '', onchange: ev => guardarCampo('stock', ev.target) });
+        // 57 (22/12, Joaquín): el número no se cambia a mano; entra con Producción y sale con las ventas
+        const iS = h('b', { class: 'stock-num' + (p.stock != null && p.stock <= p.stock_min ? ' cero' : ''), 'aria-label': 'Unidades de ' + p.nombre }, p.stock == null ? '—' : String(p.stock));
         const iM = h('input', { type: 'number', min: 0, inputmode: 'numeric', value: p.stock_min ?? 1, 'aria-label': 'Mínimo de ' + p.nombre, onchange: ev => guardarCampo('stock_min', ev.target) });
         const filaP = h('tr', { class: 'stock-pl' }, h('td', { colspan: 3 }, lineaPlanilla(p)));
         return [h('tr', {}, h('td', {}, p.nombre), h('td', {}, iS), h('td', {}, iM)), PLANILLA && PLANILLA.filas.length ? filaP : null];
@@ -399,10 +400,14 @@ Object.assign(VISTAS, { links: vLinks });
 /* Sección Stock (22/12, Joaquín: "una sección en el CRM que sea stock… registres automáticamente qué perfumes se van y lo vayas
    restando… con avisos debajo del stock: se salió −1 Invictus"). Arriba el stock de cada perfume (se corrige a mano), después las
    ventas que se cargaron solas sin saber el perfume (no descuentan hasta elegirlo) y abajo los movimientos (conexión 55). */
-const MOV_TXT = { venta: 'venta', devuelta: 'devuelto (venta cancelada o corregida)', 'a mano': 'cambiado a mano', planilla: 'de la planilla' };
+const MOV_TXT = { venta: 'venta', devuelta: 'devuelto (venta cancelada o corregida)', 'a mano': 'conteo o corrección', planilla: 'de la planilla', fabricado: 'fabricado', 'corrección': 'corrección' };
 function vStock(app) {
-  seccionStock(app);
+  const dos = h('div', { class: 'stock-dos' }), izq = h('div'), der = h('div');
+  dos.append(izq, der); app.append(dos);
+  seccionStock(izq);
   if (!db) return;
+  der.append(formProduccion());
+  avisosStock(app);
   bloqueSinElegir(app);
   const zona = h('div', { class: 'card mov-caja' }, esqueleto(3));
   app.append(h('h3', {}, 'Movimientos'), zona);
@@ -442,3 +447,87 @@ function bloqueSinElegir(app) {
     h('div', { class: 'card' }, h('small', { class: 'directo' }, 'El CRM las cargó solas cuando el cliente mandó el comprobante, pero no supo el perfume. No descuentan del stock hasta que elijas cuál fue.'), ...filas));
 }
 Object.assign(VISTAS, { stock: vStock });
+
+
+/* Producción (22/12, Joaquín: "el que hace los perfumes, cuando termine de hacerlos… una sección que ponga cuánto se hizo hoy… pone un
+   Invictus… pone guardar y eso se manda directamente a la planilla que está dentro del CRM"). Suma al stock por stock_producir (57) y
+   queda en los movimientos como "fabricado". No se puede editar ni borrar desde el CRM: un error lo corrige Claude cuando Joaquín lo pide. */
+function vProduccion(app) {   // la ruta #/produccion sigue andando; lo normal es cargar desde Stock (al costado de la tabla)
+  app.append(h('h2', {}, 'Producción'));
+  if (!db) return app.append(vacio('La producción se carga cuando el CRM está conectado a la base.', 'cart'));
+  app.append(formProduccion());
+  historialProduccion(app);
+}
+// lo que se fabricó: + y − por perfume y Guardar (suma al stock con stock_producir, conexión 57)
+function formProduccion() {
+  const perf = PRODUCTOS.filter(p => p.cat === 'perfume'), cant = {};
+  const total = h('b'), guardarB = h('button', { type: 'button', class: 'ok' }, ico('check', 18), ' Guardar');
+  const pintarTotal = () => { const n = Object.values(cant).reduce((a, x) => a + x, 0); total.textContent = n ? n + (n === 1 ? ' perfume' : ' perfumes') : 'Nada cargado'; guardarB.disabled = !n; };
+  const filas = perf.map(p => {
+    const num = h('b', { class: 'prod-num' }, '0');
+    const cambiar = d => { cant[p.c] = Math.max(0, Math.min(500, (cant[p.c] || 0) + d)); num.textContent = String(cant[p.c]); pintarTotal(); };
+    return h('div', { class: 'prod-fila' }, h('span', { class: 'sp' }, p.n.replace(/^MXC\s+/, '')),
+      h('button', { type: 'button', class: 'sec prod-btn', 'aria-label': 'Uno menos de ' + p.n, onclick: () => cambiar(-1) }, '−'), num,
+      h('button', { type: 'button', class: 'prod-btn', 'aria-label': 'Uno más de ' + p.n, onclick: () => cambiar(1) }, '+'));
+  });
+  guardarB.onclick = async () => {
+    const items = perf.filter(p => cant[p.c] > 0).map(p => ({ c: p.c, q: cant[p.c] }));
+    if (!items.length) return;
+    const resumen = items.map(i => i.q + ' ' + PROD[i.c].n.replace(/^MXC\s+/, '')).join(', ');
+    if (!confirm('¿Guardar lo que se hizo hoy?\n\n' + resumen + '\n\nDespués no se puede cambiar desde el CRM.')) return;
+    guardarB.disabled = true;
+    const { data, error } = await db.rpc('stock_producir', { p_items: items });
+    if (error) { guardarB.disabled = false; return alert('No se guardó: ' + error.message); }
+    STOCK = null; toast('Guardado: ' + resumen); ruta();
+  };
+  pintarTotal();
+  return h('div', { class: 'card prod-caja' }, h('b', {}, '🧪 Lo que se fabricó'), h('small', { class: 'directo' }, 'El que hace los perfumes carga acá lo que va saliendo y toca Guardar: se suma solo al stock.'),
+    ...filas, h('div', { class: 'row prod-pie' }, h('span', { class: 'sp' }, total), guardarB));
+}
+function historialProduccion(app) {
+  const hist = h('div', { class: 'card mov-caja' }, esqueleto(2));
+  app.append(h('h3', {}, 'Lo que se hizo'), hist);
+  db.from('stock_movimientos').select('creado,nombre,cambio,usuario').eq('motivo', 'fabricado').order('creado', { ascending: false }).limit(200).then(({ data, error }) => {
+    if (!document.body.contains(hist)) return;
+    if (error) return hist.replaceChildren(h('div', { class: 'banner info' }, /stock_movimientos|motivo/.test(error.message) ? 'Falta correr la conexión 57.' : error.message));
+    if (!data.length) return hist.replaceChildren(h('small', { class: 'directo' }, 'Todavía no se cargó producción.'));
+    const dias = new Map();
+    for (const m of data) { const d = new Date(m.creado).toLocaleDateString('sv-SE', { timeZone: 'America/Montevideo' }); if (!dias.has(d)) dias.set(d, new Map()); const k = String(m.nombre).replace(/^MXC\s+/, ''); dias.get(d).set(k, (dias.get(d).get(k) || 0) + m.cambio); }
+    hist.replaceChildren(...[...dias].slice(0, 14).map(([d, mp]) => {
+      const n = [...mp.values()].reduce((a, x) => a + x, 0);
+      return h('div', { class: 'mov-fila entra' }, h('b', { class: 'mov-cant' }, '+' + n),
+        h('span', { class: 'sp' }, h('span', {}, d === hoy() ? 'Hoy' : d === sumar(hoy(), -1) ? 'Ayer' : fmtF(d)), h('small', {}, [...mp].map(([k, q]) => q + ' ' + k).join(' · '))));
+    }));
+  });
+}
+Object.assign(VISTAS, { produccion: vProduccion });
+
+
+/* Avisos del stock (22/12, Joaquín: "que sea independiente y que sea inteligente… una sección de notificaciones dentro de la pantalla de
+   stock"). Se arman solos con el stock y lo que se vendió los últimos 14 días: qué se acaba y cuándo, a qué ritmo se vende, qué conviene
+   fabricar. No mandan nada a nadie: se ven en la pantalla. */
+function avisosStock(app) {
+  const caja = h('div', { class: 'card avisos-stock' }, esqueleto(2));
+  app.append(h('h3', {}, 'Avisos'), caja);
+  cargarStock(true).then(st => {
+    if (!document.body.contains(caja)) return;
+    const desde = sumar(hoy(), -14), vend = {};
+    for (const v of S.ventas || []) { if (v.estado === 'Cancelado' || String(v.fecha) < desde) continue; for (const i of v.items || []) if (i.c) vend[i.c] = (vend[i.c] || 0) + Math.max(1, +i.q || 1); }
+    const sinElegir = (S.ventas || []).filter(v => v.estado !== 'Cancelado' && (v.items || []).some(i => !i.c && /sin elegir/i.test(i.n || ''))).length;
+    const l = [];
+    for (const p of Object.values(st)) {
+      if (p.stock == null) continue;
+      const nom = String(p.nombre).replace(/^MXC\s+/, ''), porDia = (vend[p.codigo] || 0) / 14, dias = porDia > 0 ? Math.floor(Math.max(p.stock, 0) / porDia) : null;
+      const ritmo = porDia >= 1 ? '~' + Math.round(porDia) + ' por día' : porDia > 0 ? '~' + Math.max(1, Math.round(porDia * 7)) + ' por semana' : 'sin ventas en 14 días';
+      if (p.stock <= 0) l.push([0, '🔴', nom + ': sin stock', 'Se vende ' + ritmo + '. Fabricá ya: cada pedido de ' + nom + ' hoy no se puede mandar.']);
+      else if (p.stock <= p.stock_min) l.push([1, '🟠', nom + ': queda' + (p.stock === 1 ? ' 1' : 'n ' + p.stock), 'Llegó al mínimo (' + p.stock_min + '). Se vende ' + ritmo + '.']);
+      else if (dias != null && dias <= 3) l.push([2, '🟡', nom + ': alcanza para ' + (dias === 0 ? 'hoy' : dias === 1 ? '1 día' : dias + ' días'), 'Quedan ' + p.stock + ' y se vende ' + ritmo + '. Conviene fabricar.']);
+    }
+    const top = Object.entries(vend).sort((a, b) => b[1] - a[1])[0];
+    if (top && st[top[0]]) l.push([3, '📈', 'El que más sale: ' + String(st[top[0]].nombre).replace(/^MXC\s+/, ''), top[1] + ' vendidos en 14 días · quedan ' + (st[top[0]].stock ?? '—') + '.']);
+    if (sinElegir) l.push([1, '❔', sinElegir + (sinElegir === 1 ? ' venta sin perfume elegido' : ' ventas sin perfume elegido'), 'No descuentan hasta que se elija cuál fue (abajo). El stock real puede ser un poco menos.']);
+    l.sort((a, b) => a[0] - b[0]);
+    caja.replaceChildren(...(l.length ? l.map(([, ic, t, d]) => h('div', { class: 'aviso-stock' }, h('span', { class: 'aviso-ic' }, ic), h('span', { class: 'sp' }, h('b', {}, t), h('small', {}, d))))
+      : [h('small', { class: 'directo' }, '✓ Todo con stock para varios días.')]));
+  }).catch(err => caja.replaceChildren(h('div', { class: 'banner bad' }, err.message)));
+}

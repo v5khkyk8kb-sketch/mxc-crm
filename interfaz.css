@@ -258,3 +258,7 @@ button,.btn,a,summary,label,select{touch-action:manipulation}                   
 .web-recuperar{display:grid;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.08)}
 /* Stock: movimientos (22/12) */
 .mov-caja{display:grid;gap:0}.mov-fila{display:flex;gap:12px;align-items:center;padding:9px 0;border-top:1px solid rgba(255,255,255,.06)}.mov-fila:first-child{border-top:0}.mov-fila .sp{display:grid}.mov-cant{min-width:34px;text-align:center;font-size:17px}.mov-fila.sale .mov-cant{color:#ff7a8a}.mov-fila.entra .mov-cant{color:#4ade80}.mov-quedan{white-space:nowrap;opacity:.8}.mov-fila select{max-width:48%}
+/* Producción (22/12) */
+.prod-caja{display:grid;gap:0}.prod-fila{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid rgba(255,255,255,.06)}.prod-fila:first-child{border-top:0}.prod-btn{min-width:46px;min-height:46px;font-size:22px;padding:0}.prod-num{min-width:30px;text-align:center;font-size:19px}.prod-pie{margin-top:10px}.stock-num{font-size:17px}.stock-num.cero{color:#ff7a8a}
+/* Stock: tabla y producción al costado, avisos (22/12) */
+.stock-dos{display:grid;gap:14px}@media(min-width:900px){.stock-dos{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:start}}.avisos-stock{display:grid;gap:0}.aviso-stock{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid rgba(255,255,255,.06)}.aviso-stock:first-child{border-top:0}.aviso-stock .sp{display:grid}.aviso-ic{font-size:18px;line-height:1.3}
