@@ -282,7 +282,7 @@ function avisoStock(items) {
 function seccionStock(app) {
   if (!db) return;
   const zona = h('div', { class: 'card' }, esqueleto(2));
-  app.append(h('h2', {}, 'Stock'), h('small', { class: 'directo' }, 'Cada venta (del CRM o de Mercado Libre) descuenta sola, una cancelada devuelve, y al llegar al mínimo te avisa por Telegram. Si el producto está en la planilla del local, el número se actualiza solo cuando cambia la planilla. Vacío = no se controla.'), zona);
+  app.append(h('h2', {}, 'Stock'), h('small', { class: 'directo' }, 'Este es el stock de MXC. Cada venta descuenta sola, una cancelada devuelve, y al llegar al mínimo te avisa. Corregilo a mano cuando repongas. Debajo de cada perfume se ve lo que dice la planilla del cadete, solo de referencia: no cambia estos números.'), zona);
   Promise.all([cargarStock(true), cargarPlanilla().catch(() => null)]).then(([st]) => {
     if (!document.body.contains(zona)) return;
     zona.replaceChildren(h('table', { class: 'stock' }, h('thead', {}, h('tr', {}, ['Producto', 'Hay', 'Avisar con'].map(t => h('th', {}, t)))),
@@ -314,10 +314,10 @@ function lineaPlanilla(p) {
     const v = ev.target.value || null;
     const { error } = await db.from('productos').update({ planilla_nombre: v, stock_planilla: null }).eq('codigo', p.codigo);   // stock_planilla en blanco: la próxima lectura toma el número de esa fila
     if (error) return toast('No se guardó: ' + error.message);
-    p.planilla_nombre = v; toast(v ? 'Conectado a "' + v + '": el número se toma en la próxima lectura (cada 30 min)' : 'Vuelve a buscarse por nombre');
+    p.planilla_nombre = v; toast(v ? 'Conectado a "' + v + '" (solo de referencia)' : 'Vuelve a buscarse por nombre');
   } }, h('option', { value: '' }, auto ? 'Automático: ' + auto.producto : 'Elegí su fila en la planilla'),
     PLANILLA.filas.filter(f => f.cantidad != null).map(f => h('option', { value: f.producto, selected: p.planilla_nombre === f.producto }, (f.seccion ? f.seccion + ' · ' : '') + f.producto + ' (' + f.cantidad_txt + ')')));
-  return h('div', { class: 'stock-pl-in' }, h('small', {}, actual ? 'En la planilla: ' + actual.cantidad_txt + (p.planilla_at ? ' · tomado ' + haceTiempo(p.planilla_at) : '') : 'En la planilla:'), sel);
+  return h('div', { class: 'stock-pl-in' }, h('small', {}, actual ? 'Planilla del cadete: ' + actual.cantidad_txt + (p.planilla_at ? ' · tomado ' + haceTiempo(p.planilla_at) : '') : 'En la planilla:'), sel);
 }
 const haceTiempo = iso => { const m = Math.round((Date.now() - Date.parse(iso)) / 6e4); return m < 1 ? 'recién' : m < 60 ? 'hace ' + m + ' min' : m < 1440 ? 'hace ' + Math.round(m / 60) + ' h' : 'hace ' + Math.round(m / 1440) + ' d'; };
 
