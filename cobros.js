@@ -246,6 +246,15 @@ async function avisarEstadoVenta(v, antes) {
   } catch (err) { alert('No se mandó el aviso:\n' + err.message); }
 }
 
+// 22/12, Joaquín: "no pongas perfume caballero… ponés solo Invictus… dividir entre dos, hombre y mujer". Nombre corto y dos columnas.
+const nombreCortoPerf = n => String(n || '').replace(/^MXC\s+/i, '');
+const generoDe = c => (PROD[c] || {}).g || 'Otros';
+function dosGeneros(lista, codigoDe, pintar, clase = '') {
+  const grupos = ['Hombre', 'Mujer'].map(g => [g, lista.filter(x => generoDe(codigoDe(x)) === g)]).filter(([, l]) => l.length);
+  const otros = lista.filter(x => !['Hombre', 'Mujer'].includes(generoDe(codigoDe(x))));
+  if (otros.length) grupos.push(['Otros', otros]);
+  return h('div', { class: 'dos-generos ' + clase }, grupos.map(([g, l]) => h('div', { class: 'genero-col' }, h('h4', {}, g), ...l.map(pintar))));
+}
 /* Stock (7/12): se carga en Más → Stock; cada venta lo descuenta sola (base: ventas_stock) y avisa por Telegram al llegar al mínimo. */
 let STOCK = null;   // codigo → { stock, stock_min }
 async function cargarStock(forzar) {
@@ -282,28 +291,27 @@ function avisoStock(items) {
 function seccionStock(app) {
   if (!db) return;
   const zona = h('div', { class: 'card' }, esqueleto(2));
-  app.append(h('h2', {}, 'Stock'), h('small', { class: 'directo' }, 'Este es el stock de MXC. Suma con lo que se fabrica (cuadro de al lado) y resta con cada venta; una venta cancelada devuelve. Los números no se cambian a mano: si hay que corregir uno, pedíselo a Joaquín. Debajo de cada perfume se ve la planilla del cadete, solo de referencia.'), zona);
+  app.append(h('h2', {}, 'Stock'), h('small', { class: 'directo' }, 'Este es el stock de MXC. Suma con lo que se fabrica (cuadro de al lado) y resta con cada venta; una venta cancelada devuelve. Los números no se cambian a mano: si hay que corregir uno, pedíselo a Joaquín. La planilla del cadete se ve en Más → Stock del local.'), zona);
   Promise.all([cargarStock(true), cargarPlanilla().catch(() => null)]).then(([st]) => {
     if (!document.body.contains(zona)) return;
-    zona.replaceChildren(h('table', { class: 'stock' }, h('thead', {}, h('tr', {}, ['Producto', 'Hay', 'Avisar con'].map(t => h('th', {}, t)))),
-      h('tbody', {}, Object.values(st).map(p => {
+    const fila = p => {
         const guardarCampo = async (campo, el) => {
           const v = el.value.trim() === '' ? null : Math.max(0, Math.round(+el.value));
-          if (campo === 'stock_min' && v == null) return;
-          let error, nuevo = v;
-          if (campo === 'stock') { const r = await db.rpc('stock_ajustar', { p_codigo: p.codigo, p_nuevo: v, p_antes: p.stock }); error = r.error; if (!error) nuevo = r.data; }   // guarda la diferencia: si se vendió algo mientras tanto, no se pisa
-          else ({ error } = await db.from('productos').update({ [campo]: v }).eq('codigo', p.codigo));
+          if (campo !== 'stock_min' || v == null) return;
+          const { error } = await db.from('productos').update({ stock_min: v }).eq('codigo', p.codigo);
           if (error) return toast('No se guardó: ' + error.message);
-          p[campo] = nuevo; const fila = el.closest('tr'), iStock = fila && fila.querySelector('input');
-          if (iStock) iStock.classList.toggle('cero', p.stock != null && p.stock <= p.stock_min);   // rojo si quedó en el mínimo (también al cambiar el mínimo)
-          if (campo === 'stock' && nuevo !== v) { el.value = nuevo ?? ''; toast('Se vendió algo mientras tanto: quedan ' + nuevo); } else toast(campo === 'stock' ? 'Stock guardado' : 'Mínimo guardado');
+          p.stock_min = v; const n = el.closest('tr') && el.closest('tr').querySelector('.stock-num'); if (n) n.classList.toggle('cero', p.stock != null && p.stock <= p.stock_min);
+          toast('Mínimo guardado');
         };
-        // 57 (22/12, Joaquín): el número no se cambia a mano; entra con Producción y sale con las ventas
+        // 57 (22/12, Joaquín): el número no se cambia a mano; entra con lo fabricado y sale con las ventas
         const iS = h('b', { class: 'stock-num' + (p.stock != null && p.stock <= p.stock_min ? ' cero' : ''), 'aria-label': 'Unidades de ' + p.nombre }, p.stock == null ? '—' : String(p.stock));
         const iM = h('input', { type: 'number', min: 0, inputmode: 'numeric', value: p.stock_min ?? 1, 'aria-label': 'Mínimo de ' + p.nombre, onchange: ev => guardarCampo('stock_min', ev.target) });
-        const filaP = h('tr', { class: 'stock-pl' }, h('td', { colspan: 3 }, lineaPlanilla(p)));
-        return [h('tr', {}, h('td', {}, p.nombre), h('td', {}, iS), h('td', {}, iM)), PLANILLA && PLANILLA.filas.length ? filaP : null];
-      }).flat().filter(Boolean))));
+        return h('tr', {}, h('td', {}, nombreCortoPerf(p.nombre)), h('td', {}, iS), h('td', {}, iM));
+    };
+    const tabla = l => h('table', { class: 'stock' }, h('thead', {}, h('tr', {}, [['Perfume', ''], ['Hay', ''], ['Mín.', 'Avisar cuando quede esta cantidad']].map(([t, ti]) => h('th', ti ? { title: ti } : {}, t)))), h('tbody', {}, l.map(fila)));
+    const todos = Object.values(st);
+    zona.replaceChildren(h('div', { class: 'dos-generos' }, [['Hombre', todos.filter(p => generoDe(p.codigo) === 'Hombre')], ['Mujer', todos.filter(p => generoDe(p.codigo) === 'Mujer')], ['Otros', todos.filter(p => !['Hombre', 'Mujer'].includes(generoDe(p.codigo)))]]
+      .filter(([, l]) => l.length).map(([g, l]) => h('div', { class: 'genero-col' }, h('h4', {}, g), tabla(l)))));
   }).catch(err => zona.replaceChildren(h('div', { class: 'banner bad' }, err.message)));
 }
 
@@ -466,7 +474,7 @@ function formProduccion() {
   const filas = perf.map(p => {
     const num = h('b', { class: 'prod-num' }, '0');
     const cambiar = d => { cant[p.c] = Math.max(0, Math.min(500, (cant[p.c] || 0) + d)); num.textContent = String(cant[p.c]); pintarTotal(); };
-    return h('div', { class: 'prod-fila' }, h('span', { class: 'sp' }, p.n.replace(/^MXC\s+/, '')),
+    return h('div', { class: 'prod-fila', 'data-c': p.c }, h('span', { class: 'sp' }, nombreCortoPerf(p.n)),
       h('button', { type: 'button', class: 'sec prod-btn', 'aria-label': 'Uno menos de ' + p.n, onclick: () => cambiar(-1) }, '−'), num,
       h('button', { type: 'button', class: 'prod-btn', 'aria-label': 'Uno más de ' + p.n, onclick: () => cambiar(1) }, '+'));
   });
@@ -482,7 +490,7 @@ function formProduccion() {
   };
   pintarTotal();
   return h('div', { class: 'card prod-caja' }, h('b', {}, '🧪 Lo que se fabricó'), h('small', { class: 'directo' }, 'El que hace los perfumes carga acá lo que va saliendo y toca Guardar: se suma solo al stock.'),
-    ...filas, h('div', { class: 'row prod-pie' }, h('span', { class: 'sp' }, total), guardarB));
+    dosGeneros(filas, f => f.dataset.c, f => f, 'prod-generos'), h('div', { class: 'row prod-pie' }, h('span', { class: 'sp' }, total), guardarB));
 }
 function historialProduccion(app) {
   const hist = h('div', { class: 'card mov-caja' }, esqueleto(2));

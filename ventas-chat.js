@@ -77,6 +77,26 @@ function formVentaRapida(e, o = {}) {
   const uni = h('input', { type: 'number', min: 1, step: 1, inputmode: 'numeric', value: uIni, 'aria-label': 'Cantidad de perfumes' });
   const tot = h('input', { type: 'text', inputmode: 'numeric', value: o.monto || sugerido(uIni), 'aria-label': 'Total cobrado en pesos' });
   uni.addEventListener('input', () => { if (!totalTocado) tot.value = sugerido(Math.max(1, Math.round(+uni.value) || 1)); });
+  // 22/12, Joaquín: "cuando Bruno ponga pagado… que pueda elegir los perfumes que son". Vienen marcados los que el cliente nombró en
+  // el chat (7 días); así la venta descuenta el perfume justo del stock. Si no elige ninguno, queda "sin elegir" como antes.
+  const elegidos = {}, perfChat = perfumesDelChat(e.id);
+  if (perfChat.length && (!o.monto || perfChat.length === uIni)) perfChat.forEach(c => { elegidos[c] = 1; });
+  const sumaEl = () => Object.values(elegidos).reduce((a, x) => a + x, 0);
+  const filasPerf = PRODUCTOS.filter(p => p.cat === 'perfume').map(p => {
+    const num = h('b', {}, String(elegidos[p.c] || 0)), fila = h('div', { class: 'vr-perf-fila' + (elegidos[p.c] ? ' si' : '') });
+    const mover = d => { elegidos[p.c] = Math.max(0, (elegidos[p.c] || 0) + d); if (!elegidos[p.c]) delete elegidos[p.c];
+      num.textContent = String(elegidos[p.c] || 0); fila.classList.toggle('si', !!elegidos[p.c]);
+      const n = sumaEl(); if (n) { uni.value = n; if (!totalTocado) tot.value = sugerido(n); } };
+    fila.dataset.c = p.c;
+    fila.append(h('span', { class: 'sp' }, nombreCortoPerf(p.n)), h('button', { type: 'button', class: 'sec', 'aria-label': 'Uno menos de ' + p.n, onclick: () => mover(-1) }, '−'), num,
+      h('button', { type: 'button', 'aria-label': 'Uno más de ' + p.n, onclick: () => mover(1) }, '+'));
+    return fila;
+  });
+  const selPerf = dosGeneros(filasPerf, f => f.dataset.c, f => f, 'vr-perf');
+  if (sumaEl()) { uni.value = sumaEl(); if (!totalTocado) tot.value = sugerido(sumaEl()); }
+  const itemsVenta = u => { const l = Object.entries(elegidos).map(([c, q]) => ({ c, q, n: (PROD[c] || {}).n || c })), n = sumaEl();
+    if (u > n) l.push({ c: null, q: u - n, n: 'Perfume (venta del chat, sin elegir)' }); return l; };
+  const resumenEl = u => { const n = sumaEl(); return n ? Object.entries(elegidos).map(([c, q]) => q + ' ' + String((PROD[c] || {}).n || c).replace(/^MXC\s+/, '')).join(', ') + (u > n ? ' + ' + (u - n) + ' sin elegir' : '') : u + (u === 1 ? ' perfume' : ' perfumes'); };
   tot.addEventListener('input', () => { totalTocado = true; });
   // estado con botones grandes (en el celu se elige con el pulgar, sin abrir una lista). Con soloPagado (botón "Pagado" del
   // chat, 13/12) no se pregunta: ya pagó (o ya la recibió, si el chat lo dice)
@@ -105,7 +125,7 @@ function formVentaRapida(e, o = {}) {
     } }, t)));
   return h('form', { class: 'venta-rapida', onsubmit: ev => {
     ev.preventDefault();
-    const u = Math.max(1, Math.round(+uni.value) || 1), total = +String(tot.value).replace(/[^\d]/g, '');
+    const u = Math.max(1, Math.round(+uni.value) || 1, sumaEl()), total = +String(tot.value).replace(/[^\d]/g, '');
     if (!total) { tot.focus(); return toast('Poné el total que cobraste'); }
     if (posChk && posChk.querySelector('input').checked && !posDia) return toast('Elegí qué día sale con el cadete');
     if (orig && !conocio) return toast('Elegí de dónde vino el cliente');
@@ -116,25 +136,25 @@ function formVentaRapida(e, o = {}) {
     // (pagado automático, comprobante "auto:…") en los últimos 5 días, se corrige esa con lo que pone Bruno en vez de crear otra.
     const auto = (S.ventas || []).find(x => x.empresa_id === e.id && x.estado !== 'Cancelado' && /^auto:/.test(String(x.comprobante || '')) && String(x.fecha || '') >= sumar(hoy(), -5));
     if (auto) {
-      Object.assign(auto, { items: [{ c: null, q: u, n: 'Perfume (venta del chat, sin elegir)' }], total, costo: null, ganancia: null, estado, entregado_en: estado === 'Entregado' ? (auto.entregado_en || hoy()) : auto.entregado_en,
+      Object.assign(auto, { items: itemsVenta(u), total, costo: null, ganancia: null, estado, entregado_en: estado === 'Entregado' ? (auto.entregado_en || hoy()) : auto.entregado_en,
         ...(posDia ? { pago: PAGOS[3], entrega: ENTREGAS[0], envio_fecha: posDia } : {}) });
-      guardar(); nota(e.id, 'nota', 'interno', 'Venta corregida a mano: ' + u + (u === 1 ? ' perfume' : ' perfumes') + ' · ' + pesos(total) + ' (la había cargado sola el CRM)');
+      guardar(); nota(e.id, 'nota', 'interno', 'Venta corregida a mano: ' + resumenEl(u) + ' · ' + pesos(total) + ' (la había cargado sola el CRM)');
       toast('Corregí la venta que ya estaba cargada: ' + pesos(total)); if (o.alGuardar) o.alGuardar(auto); else ruta(); return;
     }
     const venta = { id: 'v' + Date.now(), empresa_id: e.id, fecha, cliente: e.nombre, telefono: e.telefono || '', direccion: e.direccion || '', ciudad: e.localidad || e.departamento || '',
-      items: [{ c: null, q: u, n: 'Perfume (venta del chat, sin elegir)' }], total, pago: o.pago || '', entrega: '', costo, ganancia: total - costo,
+      items: itemsVenta(u), total, pago: o.pago || '', entrega: '', costo, ganancia: total - costo,
       comprobante: o.key ? 'chat:' + o.key : 'chat', estado, entregado_en: estado === 'Entregado' ? hoy() : null,
       ...(posDia ? { pago: PAGOS[3], entrega: ENTREGAS[0], envio_fecha: posDia } : {}) };
     S.ventas.push(venta); guardar();
     if (posDia) nota(e.id, 'nota', 'interno', 'Envío con POS el ' + fechaPedido(posDia) + ': le llegan avisos a las 9:00 y a las 14:00.');
-    nota(e.id, 'nota', 'interno', 'Venta del chat: ' + u + (u === 1 ? ' perfume' : ' perfumes') + ' · ' + pesos(total));
+    nota(e.id, 'nota', 'interno', 'Venta del chat: ' + resumenEl(u) + ' · ' + pesos(total));
     const ahoraE = POR_ID.get(e.id) || e;   // pagada → Ganado; si falta que pague, queda en "Falta pago" (y Claudio la sigue)
     if (COBRADA.includes(venta.estado)) { if (ahoraE.etapa !== 'Ganado') moverEtapa(ahoraE, 'Ganado'); }
     else if (ahoraE.etapa !== 'Falta pago') moverEtapa(ahoraE, 'Falta pago');
     if (COBRADA.includes(venta.estado) && typeof cerrarPedido === 'function') cerrarPedido(ahoraE);   // pagó: el pedido pendiente queda cumplido
     toast((COBRADA.includes(venta.estado) ? 'Pagado: ' : 'Venta guardada: ') + pesos(total));
     if (o.alGuardar) o.alGuardar(venta); else ruta();
-  } }, h('label', {}, 'Perfumes', uni), h('label', {}, 'Total $', tot), respeta ? h('div', { class: 'banner warn aviso-promo' }, AVISO_PROMO[respeta]) : null, est ? h('div', { class: 'campo-estado' }, h('span', {}, 'Estado'), est) : null,
+  } }, h('div', { class: 'vr-perf-tit' }, h('span', {}, '¿Qué perfumes son?'), perfChat.length ? h('small', {}, 'marcados los que nombró en el chat') : null), selPerf, h('label', {}, 'Perfumes', uni), h('label', {}, 'Total $', tot), respeta ? h('div', { class: 'banner warn aviso-promo' }, AVISO_PROMO[respeta]) : null, est ? h('div', { class: 'campo-estado' }, h('span', {}, 'Estado'), est) : null,
     orig ? h('div', { class: 'campo-estado' }, h('span', {}, '¿De dónde vino?'), orig) : null, posChk, posZona, guardarB);
 }
 
@@ -657,4 +677,15 @@ function recuperarWeb(v) {
         guardar(); if (v.empresa_id) nota(v.empresa_id, 'nota', 'interno', 'Pedido web sin pagar: no compró (cancelado ' + mismas.map(o => '#' + o.id).join(', ') + ')');
         toast('Listo: lo saqué de Falta pago'); ruta();
       } }, 'No compró')));
+}
+
+
+// perfumes que el cliente nombró en el chat (últimos 7 días), en el orden en que los nombró, sin repetir
+const PERF_COD = [[/sauvage/i, 'MXC-SAU'], [/polo|blue/i, 'MXC-POL'], [/my ?way/i, 'MXC-MYW'], [/olymp/i, 'MXC-OLY'], [/la vie|vida es bella|belle/i, 'MXC-LVB'],
+  [/invictus/i, 'MXC-INV'], [/phantom/i, 'MXC-PHA'], [/\b212\b|vip ?ros/i, 'MXC-212']];
+function perfumesDelChat(empId) {
+  const desde = Date.now() - 7 * DIA_MS, out = [];
+  const l = todosMsgs().filter(m => m.empresa_id === empId && m.resumen && dirEf(m) === 'in' && rtT(m.fecha) >= desde).sort((a, b) => rtT(a.fecha) - rtT(b.fecha));
+  for (const m of l) for (const [re, c] of PERF_COD) if (re.test(m.resumen) && !out.includes(c) && PROD[c]) out.push(c);
+  return out;
 }
