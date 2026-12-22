@@ -255,3 +255,4 @@ button,.btn,a,summary,label,select{touch-action:manipulation}                   
 .aviso-promo{margin:6px 0;font-size:14px}
 /* ventas viejas en Para enviar (21/12) */
 .viejas-enviar summary{cursor:pointer;display:grid;gap:2px;margin-bottom:8px}.vieja-fila{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid rgba(255,255,255,.06)}.vieja-fila input{width:22px;height:22px;min-height:0}.vieja-fila .sp{display:grid}
+.web-recuperar{display:grid;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.08)}

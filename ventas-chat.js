@@ -410,8 +410,14 @@ function bloqueWeb(app) {
           ev.currentTarget.disabled = true; v.estado = 'Para enviar'; guardar(); etapaSegunVenta(v);
           if (v.empresa_id) nota(v.empresa_id, 'nota', 'interno', 'Llegó la transferencia del pedido web: ' + pesos(v.total));
           toast('Pagado: ' + pesos(v.total)); ruta();
-        } }, ico('check', 16), ' Llegó la plata') : null));
+        } }, ico('check', 16), ' Llegó la plata') : null),
+      pagada ? null : recuperarWeb(v));
   };
+  // un solo intento por celular (el más nuevo): si reintentó, los demás no se muestran
+  const vistos = new Set();
+  const l2 = l.filter(v => { if (v.estado !== 'Falta pago') return true; const k = celularUY(v.telefono) || v.id; if (vistos.has(k)) return false; vistos.add(k);
+    return !l.some(o => o !== v && o.estado === 'Para enviar' && celularUY(o.telefono) === celularUY(v.telefono)); });
+  l.splice(0, l.length, ...l2);
   app.append(h('section', { class: 'card web-caja', 'aria-label': 'Pedidos de la web' },
     h('div', { class: 'row' }, h('h3', { class: 'sp' }, 'Pedidos de la web'), h('b', {}, String(l.length))), ...l.map(fila)));
 }
@@ -618,3 +624,37 @@ function vRecuperar(app) {
   }
 }
 Object.assign(VISTAS, { recuperar: vRecuperar });
+
+
+/* Pedidos web sin pagar (22/12, Joaquín: "Sí, sumalo"). Eligieron el perfume y dejaron el celular, pero no pagaron: es la venta más
+   caliente que hay. Mensaje listo para Bruno (solo datos confirmados), copiar el celular para escribirle desde el WhatsApp Business del
+   celu (nunca escribió: el CRM no puede mandarle texto libre), y "No compró" para sacarlo de Falta pago (se cancela, no se borra). */
+function textoRecuperarWeb(v, d = hoy(), ahoraH = new Date().getHours()) {
+  const crudo = String(v.cliente || '').replace(/^\[PRUEBA\]\s*/, ''), nom = crudo.split(/\s+/)[0];
+  const saludo = nom && /^[a-záéíóúñ]{3,12}$/i.test(nom) ? '¡Hola ' + nom.charAt(0).toUpperCase() + nom.slice(1).toLowerCase() + '!' : '¡Hola!';
+  const perf = (v.items || []).map(i => String(i.n || '').replace(/^MXC\s+/i, '')).filter(Boolean);
+  const de = perf.length === 1 ? 'del ' + perf[0] : perf.length ? 'de tus ' + perf.length + ' perfumes' : 'de tu perfume';
+  let prox = sumar(d, 1); while (!hayReparto(prox)) prox = sumar(prox, 1);
+  const proxTxt = prox === sumar(d, 1) ? 'mañana' : 'el ' + DIAS_LARGO[new Date(prox + 'T12:00:00').getDay()].toLowerCase();
+  const entrega = /^Cadete/i.test(v.entrega || '') ? (hayReparto(d) && ahoraH < 13 ? ' Si lo pagás antes de las 13, te llega hoy 🚚' : ' Si lo pagás hoy, te llega ' + proxTxt + ' 🚚')
+    : /retiro|pinar/i.test(v.entrega || '') ? ' Lo retirás en El Pinar (Animal Club).' : /dac|agencia|interior/i.test(v.entrega || '') ? ' Va por DAC y llega en 1 o 2 días.' : '';
+  return /Transferencia/i.test(v.pago || '')
+    ? saludo + ' Te escribo por tu pedido ' + de + ' de MXC 💙 ¿Pudiste hacer la transferencia? Apenas la vemos, te lo mandamos.' + entrega
+    : saludo + ' Vi que armaste el pedido ' + de + ' en la página de MXC y no se llegó a pagar. ¿Te ayudo a terminarlo? 💙' + entrega;
+}
+function recuperarWeb(v) {
+  const texto = textoRecuperarWeb(v), cel = celularUY(v.telefono);
+  return h('div', { class: 'web-recuperar' },
+    h('small', {}, 'No terminó de pagar. Escribile desde el WhatsApp Business del celu:'),
+    h('div', { class: 'pw-msg' }, texto),
+    h('div', { class: 'row rec-acc' },
+      h('button', { type: 'button', class: 'ok', onclick: () => copiarTexto(texto, 'Mensaje copiado') }, ico('link', 16), ' Copiar mensaje'),
+      cel ? h('button', { type: 'button', onclick: () => copiarTexto(cel, 'Celular copiado: ' + cel) }, ico('phone', 16), ' Copiar celular') : null,
+      h('button', { type: 'button', class: 'sec', onclick: () => {
+        if (!confirm('¿' + v.cliente + ' no compró? La venta pasa a Cancelado (no se borra).')) return;
+        const mismas = (S.ventas || []).filter(o => o.estado === 'Falta pago' && esWeb(o) && (o === v || (cel && celularUY(o.telefono) === cel)));
+        mismas.forEach(o => { o.estado = 'Cancelado'; });
+        guardar(); if (v.empresa_id) nota(v.empresa_id, 'nota', 'interno', 'Pedido web sin pagar: no compró (cancelado ' + mismas.map(o => '#' + o.id).join(', ') + ')');
+        toast('Listo: lo saqué de Falta pago'); ruta();
+      } }, 'No compró')));
+}
