@@ -256,3 +256,5 @@ button,.btn,a,summary,label,select{touch-action:manipulation}                   
 /* ventas viejas en Para enviar (21/12) */
 .viejas-enviar summary{cursor:pointer;display:grid;gap:2px;margin-bottom:8px}.vieja-fila{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid rgba(255,255,255,.06)}.vieja-fila input{width:22px;height:22px;min-height:0}.vieja-fila .sp{display:grid}
 .web-recuperar{display:grid;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.08)}
+/* Stock: movimientos (22/12) */
+.mov-caja{display:grid;gap:0}.mov-fila{display:flex;gap:12px;align-items:center;padding:9px 0;border-top:1px solid rgba(255,255,255,.06)}.mov-fila:first-child{border-top:0}.mov-fila .sp{display:grid}.mov-cant{min-width:34px;text-align:center;font-size:17px}.mov-fila.sale .mov-cant{color:#ff7a8a}.mov-fila.entra .mov-cant{color:#4ade80}.mov-quedan{white-space:nowrap;opacity:.8}.mov-fila select{max-width:48%}

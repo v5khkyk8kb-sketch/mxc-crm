@@ -394,3 +394,51 @@ function vLinks(app) {
   pedirLinksPago(false).then(pintar).catch(err => zona.replaceChildren(h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 20), h('div', {}, 'No pude traer los links: ' + err.message))));
 }
 Object.assign(VISTAS, { links: vLinks });
+
+
+/* Sección Stock (22/12, Joaquín: "una sección en el CRM que sea stock… registres automáticamente qué perfumes se van y lo vayas
+   restando… con avisos debajo del stock: se salió −1 Invictus"). Arriba el stock de cada perfume (se corrige a mano), después las
+   ventas que se cargaron solas sin saber el perfume (no descuentan hasta elegirlo) y abajo los movimientos (conexión 55). */
+const MOV_TXT = { venta: 'venta', devuelta: 'devuelto (venta cancelada o corregida)', 'a mano': 'cambiado a mano', planilla: 'de la planilla' };
+function vStock(app) {
+  seccionStock(app);
+  if (!db) return;
+  bloqueSinElegir(app);
+  const zona = h('div', { class: 'card mov-caja' }, esqueleto(3));
+  app.append(h('h3', {}, 'Movimientos'), zona);
+  db.from('stock_movimientos').select('id,creado,codigo,nombre,cambio,stock_despues,motivo,venta_id,usuario').order('creado', { ascending: false }).limit(80).then(({ data, error }) => {
+    if (!document.body.contains(zona)) return;
+    if (error) return zona.replaceChildren(h('div', { class: 'banner info' }, /stock_movimientos/.test(error.message) ? 'Todavía no se corrió la conexión 55 (movimientos de stock).' : error.message));
+    if (!data.length) return zona.replaceChildren(h('small', { class: 'directo' }, 'Todavía no hay movimientos. Aparecen solos con cada venta.'));
+    const porId = new Map((S.ventas || []).map(v => [String(v.id), v]));
+    zona.replaceChildren(...data.map(m => {
+      const v = m.venta_id ? porId.get(String(m.venta_id)) : null, sale = m.cambio < 0;
+      return h('div', { class: 'mov-fila' + (sale ? ' sale' : ' entra') },
+        h('b', { class: 'mov-cant' }, (sale ? '−' : '+') + Math.abs(m.cambio)),
+        h('span', { class: 'sp' }, h('span', {}, String(m.nombre || m.codigo).replace(/^MXC\s+/, '')),
+          h('small', {}, [MOV_TXT[m.motivo] || m.motivo, v ? (v.cliente || '') : m.venta_id ? 'venta #' + m.venta_id : '', m.usuario || '', haceTiempo(m.creado)].filter(Boolean).join(' · '))),
+        h('small', { class: 'mov-quedan' }, m.stock_despues != null ? 'quedan ' + m.stock_despues : ''));
+    }));
+  });
+}
+// ventas pagadas con "Perfume (sin elegir)": se elige cuál fue y recién ahí se descuenta del stock
+function bloqueSinElegir(app) {
+  const l = (S.ventas || []).filter(v => v.estado !== 'Cancelado' && (v.items || []).some(i => !i.c && /sin elegir/i.test(i.n || ''))).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+  if (!l.length) return;
+  const filas = l.map(v => {
+    const gen = v.items.find(i => !i.c && /sin elegir/i.test(i.n || ''));
+    const sel = h('select', { 'aria-label': 'Qué perfume fue en la venta de ' + v.cliente, onchange: ev => {
+      const c = ev.target.value; if (!c) return;
+      const q = Math.max(1, +gen.q || 1);
+      if (q > 1) gen.q = q - 1; else v.items = v.items.filter(i => i !== gen);
+      const ya = v.items.find(i => i.c === c);
+      if (ya) ya.q = (+ya.q || 1) + 1; else v.items.push({ c, q: 1, n: (PROD[c] || {}).n || c });
+      guardar(); if (v.empresa_id) nota(v.empresa_id, 'nota', 'interno', 'Stock: la venta era ' + ((PROD[c] || {}).n || c));
+      toast('Listo: −1 ' + String((PROD[c] || {}).n || c).replace(/^MXC\s+/, '') + ' del stock'); ruta();
+    } }, h('option', { value: '' }, 'Elegí cuál fue…'), PRODUCTOS.filter(p => p.cat === 'perfume').map(p => h('option', { value: p.c }, p.n.replace(/^MXC\s+/, ''))));
+    return h('div', { class: 'mov-fila' }, h('span', { class: 'sp' }, h('b', {}, v.cliente), h('small', {}, fmtF(v.fecha) + ' · ' + pesos(v.total) + ' · ' + (+gen.q || 1) + (+gen.q > 1 ? ' perfumes sin elegir' : ' perfume sin elegir'))), sel);
+  });
+  app.append(h('h3', {}, 'Falta saber qué perfume fue (' + l.length + ')'),
+    h('div', { class: 'card' }, h('small', { class: 'directo' }, 'El CRM las cargó solas cuando el cliente mandó el comprobante, pero no supo el perfume. No descuentan del stock hasta que elijas cuál fue.'), ...filas));
+}
+Object.assign(VISTAS, { stock: vStock });
