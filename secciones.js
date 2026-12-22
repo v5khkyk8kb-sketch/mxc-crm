@@ -825,7 +825,7 @@ const burbuja = (m, soloHora, op = {}) => {
 // respuestas rápidas fijas: las guardadas de Instagram que aprobó Joaquín (ventas/respuestas-guardadas.md, 7/12/2026). Cortas a propósito.
 const PLANTILLAS = {
   'Hola': 'Buenas! 😊 Qué fragancia te interesaba?',
-  'Precio': enPromo() ? 'En diciembre salen $790 cada uno (antes $990) 🔥 Llevando 2 o más el envío es gratis en Montevideo, Costa y Las Piedras. Cuál te gustó?'
+  'Precio': enPromo() ? 'Están en promo a $790 cada uno (antes $990) 🔥 Llevando 2 o más el envío es gratis en Montevideo, Costa y Las Piedras. Cuál te gustó?'
     : 'Salen ' + pesos(PRECIO.lista) + ' cada uno 🔥 Llevando 2 o más el envío es gratis en Montevideo, Costa y Las Piedras. Cuál te gustó?',
   'Envío': 'Sí! En Montevideo, Ciudad de la Costa y Las Piedras el envío es $200 con 1 perfume y gratis desde 2. Si pedís antes de las 13 te llega hoy (de lunes a sábado) 🚚 De qué zona sos?',   // Bruno 21/12: aclarar lunes a sábado
   'Interior': 'Al interior enviamos por DAC, sale entre $220 y $250 y se paga en la agencia 📦 De qué ciudad sos?',
@@ -1138,7 +1138,7 @@ const nomCorto = e => {   // saludo limpio: sin emojis, sin notas entre parénte
 };
 /* Textos de primer contacto aprobados por Joaquín (ventas/mails-prospeccion.md y ventas/tareas/dms-instagram-diarios.md).
    Dos tipos: Local (para revender) y Empresa (regalos de fin de año: texto de temporada). El "se venden a" usa el precio de hoy
-   ($790 en diciembre, $990 desde el 1/1/2027). DM: nunca links, mails ni teléfonos. ADJ es una nota para vos: no sale en el mail. */
+   (promo $790 hasta el 31/1/2027, $990 desde el 1/2/2027). DM: nunca links, mails ni teléfonos. ADJ es una nota para vos: no sale en el mail. */
 const ADJ = '\n\n(Nota para vos, no sale en el mail: el kit en PDF lo adjunta el Apps Script de MXC al mandarlo.)';
 const TXT_LOCAL = {
   tipo: 'Local', asunto: n => 'Perfumes para ' + n,

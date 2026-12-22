@@ -349,7 +349,7 @@ function seccionStockLocal(app) {
    copiar para el que nos responde los mensajes directamente ahí en el CRM… abajo de la bandeja".
    Los links los crea la función pedido-web (acción 'links') con los mismos precios que la web más $50 de recargo por link ("Con
    recargo" → "50 pesos", 16/12); se guardan y se rehacen
-   solos cuando cambia el precio (1/1). Acá solo se copian: el CRM no abre ninguna app. Un pago por estos links entra "sin asignar"
+   solos cuando cambia el precio (1/2). Acá solo se copian: el CRM no abre ninguna app. Un pago por estos links entra "sin asignar"
    y se asigna a su venta en Ventas → Pagos de Mercado Pago. */
 let LINKS_PAGO = null;
 async function pedirLinksPago(forzar) {
@@ -381,7 +381,7 @@ function vLinks(app) {
     zona.replaceChildren(
       ...ZONAS_LINK.map(([k, tit, sub]) => h('section', { class: 'links-zona', 'aria-label': tit }, h('h3', {}, tit), h('small', { class: 'directo' }, sub),
         ...j.links.filter(l => l.zona === k).sort((a, b) => a.n - b.n).map(tarjeta))),
-      h('small', { class: 'directo' }, ('Precio: ' + pesos(j.unidad) + ' cada uno. ')
+      h('small', { class: 'directo' }, (promo ? 'Precio de promo (' + pesos(j.unidad) + ' cada uno) hasta el 31/1. El 1/2 los links se rehacen solos con el precio nuevo. ' : 'Precio: ' + pesos(j.unidad) + ' cada uno. ')
         + (j.recargo ? 'Incluyen ' + pesos(j.recargo) + ' de recargo por pagar con Mercado Pago (en la web no hay recargo). ' : 'Sin recargo. ') + 'Cuando alguien paga con uno de estos links te llega el aviso "PAGO SIN ASIGNAR": lo asignás a su venta en Ventas → Pagos de Mercado Pago.'),
       h('div', { class: 'row' }, h('button', { type: 'button', class: 'sec', onclick: async ev => {
         if (!confirm('¿Crear links nuevos? Los de ahora siguen andando, pero conviene pasar los nuevos.')) return;

@@ -39,8 +39,8 @@ const TIPO_NOM = { seguimiento: 'Seguimiento', llamada: 'Llamada', visita: 'Visi
 /* ---------- catálogo y precios (ADAPTAR_A_MXC.md §1, decisión del 30/11/2026) ---------- */
 // Los 8 perfumes son inspiraciones: nunca se dicen "originales" (si preguntan: "son inspiraciones exactas").
 const PRECIO = {
-  lista: 790,                              // Joaquín 22/12: "Sigue a $790" → se cancela la suba a $990 del 1/1/2027. Precio fijo, sin "antes $990"
-  promo: 790, promoHasta: '2026-12-31',    // queda por compatibilidad: con lista = promo no hay tachado ni urgencia de precio
+  lista: 990,                              // precio de lista (Joaquín 22/12: "es 990 el precio pero hacemos promo… la mantenemos en enero")
+  promo: 790, promoHasta: '2027-01-31',    // promo $790 ("antes $990") hasta el 31/1/2027; desde el 1/2/2027, $990. Cambiar solo esta fecha
   mayorista: 550, mayoristaDesde: 8,       // $550 c/u desde 8 perfumes, mismo precio aunque sean 20 o más. Sin factura.
   recompra: 10 };                          // % para quien ya compró (desde el 27/10)
 const precioUnidad = (fecha = hoy()) => String(fecha).slice(0, 10) <= PRECIO.promoHasta ? PRECIO.promo : PRECIO.lista;
@@ -49,29 +49,28 @@ const enPromo = (fecha = hoy()) => precioUnidad(fecha) < PRECIO.lista;
 //  'confirmo' → en el chat le pasamos $790 ($790, $1.580 o $2.370) del 17/12 al 31/12 y antes del 1/1 dijo que sí (dale, lo quiero, mandó
 //               comprobante…) o se lo agendamos → el CRM sugiere $790 y lo avisa
 //  'cotizo'   → solo se le pasó el precio → sugiere $990 y pregunta (cotizar no es confirmar)
-const RESPETA_HASTA = '2027-01-07', RX_PROMO = /\$ ?(790|1\.?580|2\.?370)\b/;
+const RESPETA_HASTA = '2027-02-07', RX_PROMO = /\$ ?(790|1\.?580|2\.?370)\b/;
 const RX_CONFIRMA = /^(s[ií]+|dale|ok|okey|listo|perfecto|bueno)\b|lo quiero|los quiero|confirm|me lo (mand|llev|qued)|me los (mand|llev|qued)|quiero (el|los|uno|dos|tres|[23])\b|p[aá]same (la cuenta|los datos)|ya (te )?transfer|comprobante|ya pagu[eé]/i;
 function promoDic(e, fecha = hoy()) {
-  if (PRECIO.promo >= PRECIO.lista) return null;   // 22/12: sin suba de precio no hay nada que respetar
   if (!e || fecha <= PRECIO.promoHasta || fecha > RESPETA_HASTA) return null;
   const dia = m => String(m.fecha).slice(0, 10), l = todosMsgs().filter(m => m.empresa_id === e.id && m.fecha);
-  const cot = l.filter(m => dirEf(m) === 'out' && RX_PROMO.test(m.resumen || '') && dia(m) >= '2026-12-17' && dia(m) <= PRECIO.promoHasta)
+  const cot = l.filter(m => dirEf(m) === 'out' && RX_PROMO.test(m.resumen || '') && dia(m) >= sumar(PRECIO.promoHasta, -14) && dia(m) <= PRECIO.promoHasta)
     .sort((a, b) => rtT(a.fecha) - rtT(b.fecha))[0];
   if (!cot) return null;
-  const desde = rtT(cot.fecha), hasta = rtT('2027-01-01 00:00');
+  const desde = rtT(cot.fecha), hasta = rtT(sumar(PRECIO.promoHasta, 1) + ' 00:00');
   const si = l.some(m => rtT(m.fecha) >= desde && rtT(m.fecha) < hasta && ((dirEf(m) === 'in' && RX_CONFIRMA.test(String(m.resumen || '').trim()))
     || (dirEf(m) === 'out' && typeof VC !== 'undefined' && VC.confirma.test(m.resumen || ''))));
   return si ? 'confirmo' : 'cotizo';
 }
-const AVISO_PROMO = { confirmo: 'Le cotizaste $790 en diciembre. Si confirmó hasta el 31/12, se le respeta $790 aunque pague o reciba ahora.',
-  cotizo: 'Le cotizaste $790 en diciembre. ¿Confirmó antes del 1/1? Si confirmó, va a $790.' };
+const AVISO_PROMO = { confirmo: 'Le cotizaste $790 en la promo. Si confirmó hasta el 31/1, se le respeta $790 aunque pague o reciba ahora.',
+  cotizo: 'Le cotizaste $790 en la promo. ¿Confirmó antes del 1/2? Si confirmó, va a $790.' };
 // costos reales (17/12, Joaquín: "8006 los 100… el perfume en sí, no solo el frasco, nos sale 130" → "1 sí, 2 venta"): cada perfume
 // $210,06 (frasco $80,06 + perfume $130) y Bruno $50 por cada venta cerrada por chat. Los mismos que usa la base (conexión 41).
 const COSTO_PERFUME = 210.06, COSTO_BRUNO = 50;
 const PRODUCTOS = [
   ['MXC-INV', 'MXC Invictus', 'Hombre'], ['MXC-PHA', 'MXC Phantom', 'Hombre'], ['MXC-SAU', 'MXC Sauvage', 'Hombre'], ['MXC-POL', 'MXC Polo Blue', 'Hombre'],
   ['MXC-OLY', 'MXC Olympéa', 'Mujer'], ['MXC-MYW', 'MXC My Way', 'Mujer'], ['MXC-LVB', 'MXC La Vie Est Belle', 'Mujer'], ['MXC-212', 'MXC 212 VIP Rosé', 'Mujer']
-].map(([c, n, g]) => ({ c, n, g, cat: 'perfume', cu: COSTO_PERFUME, get p() { return precioUnidad(); } }));   // p = precio de hoy ($790 fijo desde el 22/12); costo COSTO_PERFUME
+].map(([c, n, g]) => ({ c, n, g, cat: 'perfume', cu: COSTO_PERFUME, get p() { return precioUnidad(); } }));   // p = precio de hoy (pasa solo a $990 el 1/2/2027); costo COSTO_PERFUME
 const PROD = Object.fromEntries(PRODUCTOS.map(p => [p.c, p]));
 const PAGOS = ['Transferencia', 'Abitab/RedPagos', 'Link de Mercado Pago (con recargo)', 'POS al recibir (solo zona cadete, crédito sin recargo)'];   // sin efectivo
 const ENTREGAS = ['Cadete (Montevideo, Ciudad de la Costa, Las Piedras)', 'Interior por agencia (paga el cliente)', 'Retiro en El Pinar (Animal Club)'];
@@ -680,7 +679,7 @@ function vPipeline(app, arg) {
 const resumenItems = items => (items || []).filter(i => PROD[i.c] || i.n).map(i => i.q + '× ' + (PROD[i.c] ? PROD[i.c].n : i.n)).join(', ');   // i.n: producto de Mercado Libre (título de la publicación)
 function textoCotizacion(e, c) {
   const r = calcular(c.items, c.desc, c.entrega, e), antes = !r.mayorista && enPromo() ? ' (antes ' + pesos(PRECIO.lista) + ')'
-    : !r.mayorista && r.pu === PRECIO.promo && promoDic(e) === 'confirmo' ? ' (precio de diciembre que te respetamos)' : '';
+    : !r.mayorista && r.pu === PRECIO.promo && promoDic(e) === 'confirmo' ? ' (precio de promo que te respetamos)' : '';
   return ['Te paso el resumen del pedido 🙌', '',
     ...r.lineas.map(l => `• ${l.q} × ${l.prod.n.replace(/^MXC /, '')}: ${pesos(l.pu)} c/u${antes}`),   // en los mensajes, el perfume sin "MXC" adelante (voz de MXC)
     r.mayorista ? `Precio por mayor: ${pesos(PRECIO.mayorista)} c/u desde ${PRECIO.mayoristaDesde} perfumes` : null,

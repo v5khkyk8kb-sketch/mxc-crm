@@ -523,7 +523,7 @@ function envioPOS(v) {
 const REC = { diasPrecio: 7, horasCallado: 12, diasSinCompra: 14 };
 const REC_PERF = [[/sauvage/i, 'el Sauvage'], [/polo|blue/i, 'el Polo Blue'], [/my ?way/i, 'el My Way'], [/olymp/i, 'el Olympéa'],
   [/la vie|vida es bella|belle/i, 'el La Vie Est Belle'], [/invictus/i, 'el Invictus'], [/phantom/i, 'el Phantom'], [/\b212\b/i, 'el 212 VIP Rosé']];
-// solo datos confirmados: $790 fijo (22/12, sin suba el 1/1), entrega en el día en la zona del cadete si confirma antes de las 13
+// solo datos confirmados: promo $790 hasta el 31/1 y $990 desde el 1/2 (Joaquín 22/12), entrega en el día en la zona del cadete si confirma antes de las 13
 // (lunes a sábado), DAC al interior en 1 o 2 días, Nochebuena si pide antes de las 13 del 24/12 (solo zona del cadete). Auditor 21/12.
 const REC_CADETE = /(montevideo|\bmvd\b|costa|pinar|solymar|lagomar|shangril|las piedras|carrasco|pocitos|cord[oó]n|malv[ií]n|buceo|prado|la blanqueada|parque batlle|punta carretas|col[oó]n|sayago|piedras blancas|maro[ñn]as|la teja|tres cruces|parque rod[oó]|aguada|reducto|atahualpa|paso molino|manga|toledo|pando|barros blancos|neptunia|salinas|atl[aá]ntida)/i;
 const REC_INTERIOR = /(interior|\bdac\b|agencia)/i;
@@ -544,10 +544,25 @@ function textoRecuperar(r, d = hoy(), ahoraH = new Date().getHours()) {   // d y
   const entrega = r.zona === 'cadete' ? (hayReparto(d) && ahoraH < 13 ? ' Si me confirmás antes de las 13, te llega hoy.' : ' Si lo pedís hoy, ' + llega + '.')
     : r.zona === 'interior' ? ' Al interior va por DAC: llega en 1 o 2 días y el envío sale entre $220 y $250.'
     : navidad ? '' : ' En Montevideo, Costa y Las Piedras, ' + (hayReparto(d) && ahoraH < 13 ? 'pedí antes de las 13 y te llega hoy.' : 'si lo pedís hoy, ' + llega + '.');   // sin dato: el gancho de la entrega (auditor 21/12)
-  // 22/12 Joaquín: "Sigue a $790" → sin suba el 1/1: se sacaron el aviso de $990 y el "último día a $790" del 31/12
-  // la única urgencia que queda es la real: Nochebuena hasta el 24 a las 13 (zona del cadete). Sin "vuelve a $990" (22/12)
-  const urgencia = navidad && r.zona !== 'interior' ? (r.zona === 'cadete' ? ' Y lo que pidas antes de las 13 del 24 llega para Nochebuena 🎄'
-      : ' En Montevideo, Costa y Las Piedras, lo que pidas antes de las 13 del 24 llega para Nochebuena 🎄') : '';
+  // le cotizamos a $790 y ya terminó la promo (1/2): se le avisa el precio nuevo antes de "guardárselo" (Ley 17.250)
+  const finPromo = sumar(PRECIO.promoHasta, 1);
+  if (d >= finPromo && String(r.precioF).slice(0, 10) < finPromo) return saludo + ' ¿Pudiste pensarlo? 💙 Te aviso que terminó la promo y cada perfume vuelve a $990.' + entrega;
+  // último día de la promo (31/1/2027, domingo: sin reparto, así que no se promete "hoy"). Una sola urgencia, con fecha real
+  if (d === PRECIO.promoHasta) {
+    const n = (r.monto || 0) >= 1580 ? Math.round(r.monto / PRECIO.promo) : 1, varios = n >= 2;
+    const obj = r.perfume ? 'Te guardo ' + r.perfume : varios ? 'Te guardo los ' + n : '';
+    const preg = varios ? ' ¿Te los mando?' : ' ¿Te lo mando?';
+    const cuando = hayReparto(d) && ahoraH < 13 ? 'si confirmás antes de las 13, te llega hoy.' : 'si lo pedís hoy, te llega ' + proxTxt + '.';
+    let cuerpo;
+    if (r.zona === 'cadete') cuerpo = (obj ? obj + (varios ? ', y llevando 2 el envío te sale gratis. ' + cuando.charAt(0).toUpperCase() + cuando.slice(1) : ': ' + cuando) : cuando.charAt(0).toUpperCase() + cuando.slice(1)) + ' Mañana vuelve a $990.' + preg;
+    else if (r.zona === 'interior') cuerpo = (obj ? obj + '. ' : '') + 'Al interior va por DAC: llega en 1 o 2 días y el envío sale entre $220 y $250. Mañana vuelve a $990.' + preg;
+    else cuerpo = (obj ? obj + '. ' : '') + '¿De qué zona sos? En Montevideo, Costa y Las Piedras, ' + cuando + ' Mañana vuelve a $990.';
+    return (saludo + ' Hoy es el último día de la promo a $790 💙 ' + cuerpo).replace(/\s{2,}/g, ' ');
+  }
+  const precioOk = d <= PRECIO.promoHasta;   // confirma hasta el último día de la promo → paga $790 aunque pague o reciba después
+  const urgencia = navidad ? (r.zona === 'cadete' ? ' Y lo que pidas antes de las 13 del 24 llega para Nochebuena 🎄'
+      : r.zona === 'sin dato' ? ' En Montevideo, Costa y Las Piedras, lo que pidas antes de las 13 del 24 llega para Nochebuena 🎄' : ' Confirmando hasta el 31/1 te queda a $790 (después vuelve a $990).')
+    : precioOk ? ' Confirmando hasta el 31/1 te queda a $790 (después vuelve a $990).' : '';
   return saludo + ' ¿Pudiste pensarlo? ' + que + entrega + urgencia;
 }
 let recCache = null, recFirma = '';
