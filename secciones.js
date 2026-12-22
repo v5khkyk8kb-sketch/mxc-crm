@@ -825,7 +825,7 @@ const burbuja = (m, soloHora, op = {}) => {
 // respuestas rápidas fijas: las guardadas de Instagram que aprobó Joaquín (ventas/respuestas-guardadas.md, 7/12/2026). Cortas a propósito.
 const PLANTILLAS = {
   'Hola': 'Buenas! 😊 Qué fragancia te interesaba?',
-  'Precio': enPromo() ? '$790 cada uno, en promo hasta el 31/1 (antes $990) 🔥 Si sos de Montevideo, Costa o Las Piedras y pedís antes de las 13, te llega hoy (lunes a sábado) 🚚 Llevando 2, envío gratis. ¿Cuál te gustó?'
+  'Precio': enPromo() ? '$790 cada uno, en promo hasta el 31/1 (antes $990) 🔥 Si sos de Montevideo, Costa o Las Piedras y pedís antes de las 13, te llega hoy (lunes a sábado, menos feriados) 🚚 Y llevando 2, el envío ahí es gratis. ¿Cuál te gustó?'
     : 'Salen ' + pesos(PRECIO.lista) + ' cada uno 🔥 Llevando 2 o más el envío es gratis en Montevideo, Costa y Las Piedras. Cuál te gustó?',
   'Envío': 'Sí! En Montevideo, Ciudad de la Costa y Las Piedras el envío es $200 con 1 perfume y gratis desde 2. Si pedís antes de las 13 te llega hoy (de lunes a sábado) 🚚 De qué zona sos?',   // Bruno 21/12: aclarar lunes a sábado
   'Interior': 'Al interior enviamos por DAC, sale entre $220 y $250 y se paga en la agencia 📦 De qué ciudad sos?',
