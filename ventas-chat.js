@@ -585,7 +585,7 @@ function paraRecuperar() {
     for (const m of [...hab].reverse()) { if (dirEf(m) !== 'in') continue; const hits = REC_PERF.filter(([re]) => re.test(m.resumen || '')); if (hits.length === 1) { perfume = hits[0][1]; break; } if (hits.length > 1) break; }
     const ventanaH = ultIn && ['whatsapp', 'instagram', 'facebook'].includes(ultIn.canal) ? 24 - (ahoraT - rtT(ultIn.fecha)) / 36e5 : -1;
     const auto = l.filter(m => m.canal === 'nota' && /^Seguimiento automático/.test(m.resumen || '')).length;
-    const zona = zonaRecuperar(e, hab.map(m => m.resumen || '').join(' '));
+    const zona = zonaRecuperar(e, hab.filter(m => dirEf(m) === 'in').map(m => m.resumen || '').join(' '));   // solo lo que dijo el cliente (22/12: nuestro texto mencionaba "interior")
     out.push({ e, zona, monto: vcMonto(precioM.resumen), precioF: precioM.fecha, ultIn, canal: (ultIn || ult).canal, ventanaH, perfume, auto });
   }
   out.sort((a, b) => (b.ventanaH > 0) - (a.ventanaH > 0) || (a.ventanaH > 0 ? a.ventanaH - b.ventanaH : rtT(b.precioF) - rtT(a.precioF)));
