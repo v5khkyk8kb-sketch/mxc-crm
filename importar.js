@@ -133,9 +133,25 @@ async function cambiarBienvenida(fn) {
   BIENV = nueva;
 }
 const nochebuenaAbierta = (d = hoy(), hora = new Date().getHours()) => d < '2026-12-24' || (d === '2026-12-24' && hora < 13);
-const textoBienvenida = (d, hora) => nochebuenaAbierta(d, hora)
-  ? '¡Hola! Soy Bruno, de MXC Perfumería 💙 Gracias por seguirnos. Si te falta un regalo, confirmando antes de las 13 del 24 llega para Nochebuena en Montevideo, Costa y Las Piedras 🎄 ¿Es para hombre o para mujer?'
-  : '¡Hola! Soy Bruno, de MXC Perfumería 💙 Gracias por seguirnos. Hacemos perfumes inspirados en los más conocidos, y en Montevideo, Costa y Las Piedras llegan en el día si confirmás antes de las 13 (lunes a sábado). ¿Qué perfume usás? Te digo cuál de los nuestros se parece más.';
+// auditor 23/12: los dos dicen que son inspiraciones, y cerca de un feriado se dice la fecha exacta (el 25/12 y el 1/1 no hay reparto)
+function textoBienvenida(d = hoy(), hora = new Date().getHours()) {
+  const base = '¡Hola! Soy Bruno, de MXC Perfumería 💙 Gracias por seguirnos. Hacemos perfumes inspirados en los más conocidos';
+  if (nochebuenaAbierta(d, hora)) return base + '. Si te falta un regalo, confirmando antes de las 13 del 24 llega para Nochebuena en Montevideo, Costa y Las Piedras 🎄 ¿Es para hombre o para mujer?';
+  let prox = d; if (!hayReparto(d) || hora >= 13) do prox = sumar(prox, 1); while (!hayReparto(prox));
+  const feriado = x => SIN_REPARTO.includes(x.slice(5)), cerca = feriado(d) || feriado(sumar(d, 1)) && prox !== d;
+  const dia = DIAS_LARGO[new Date(prox + 'T12:00:00').getDay()].toLowerCase() + ' ' + +prox.slice(8);
+  return base + ', y en Montevideo, Costa y Las Piedras ' + (cerca ? 'te llegan el ' + dia + ' si confirmás antes de las 13 de ese día' : 'llegan en el día si confirmás antes de las 13 (lunes a sábado, menos feriados)') + '. ¿Qué perfume usás? Te digo cuál de los nuestros se parece más.';
+}
+// segunda respuesta: ofrece solo lo que hay en stock (los 2 que más se vendieron en 14 días). Sin decir "los que más salen": no siempre lo son
+function respuestaGenero(g, st) {
+  const desde = sumar(hoy(), -14), vend = {};
+  for (const v of S.ventas || []) if (v.estado !== 'Cancelado' && String(v.fecha) >= desde) for (const i of v.items || []) if (i.c) vend[i.c] = (vend[i.c] || 0) + Math.max(1, +i.q || 1);
+  const hay = PRODUCTOS.filter(p => p.cat === 'perfume' && p.g === g && st[p.c] && st[p.c].stock > 0).sort((a, b) => (vend[b.c] || 0) - (vend[a.c] || 0)).slice(0, 2).map(p => p.n.replace(/^MXC\s+/, ''));
+  if (!hay.length) return null;
+  const u = precioUnidad(), fin = PRECIO.promoHasta;
+  return 'Para ' + g.toLowerCase() + ' tenemos ' + hay.join(' y ') + '. ' + (hay.length > 1 ? 'Son inspiraciones' : 'Es una inspiración') + ', Eau de Parfum de 100 ml, ' + (hay.length > 1 ? 'sellados' : 'sellado') + ' y con estuche, a ' + pesos(u) +
+    (u < PRECIO.lista ? ' (antes ' + pesos(PRECIO.lista) + ') hasta el ' + +fin.slice(8) + '/' + +fin.slice(5, 7) : '') + '. Llevando 2, el envío es gratis en Montevideo, Costa y Las Piedras. ¿' + (hay.length > 1 ? 'Cuál te mando' : 'Te lo mando') + '?';
+}
 // "@ana, juan.perez", uno por renglón, links, o lo copiado de Instagram ("ana_p empezó a seguirte. 2 h")
 function usuariosPegados(txt) {
   const out = new Set();
@@ -153,9 +169,9 @@ function contactosPorIG() {
   return m;
 }
 function vBienvenida(app) {
-  app.append(h('h2', {}, 'Bienvenida'), h('p', { class: 'intro' }, 'Instagram no le avisa al CRM quién empezó a seguirte. Pegá acá los usuarios nuevos: el CRM saca a los que ya conoce, te da el mensaje y anota a quién se lo mandaste.'));
+  app.append(h('h2', {}, 'Bienvenida'), h('p', { class: 'intro' }, 'Pegá los usuarios nuevos y mandales el mensaje desde Instagram.'));
   if (!db) return app.append(vacio('La Bienvenida se usa con el CRM conectado a la base.', 'message'));
-  const ta = h('textarea', { rows: 3, placeholder: '@usuario1, @usuario2… o uno por renglón', 'aria-label': 'Usuarios que empezaron a seguirte' });
+  const ta = h('textarea', { rows: 2, placeholder: '@usuario1, @usuario2… o uno por renglón', 'aria-label': 'Usuarios que empezaron a seguirte' });
   const zona = h('div', {}, esqueleto(2));
   const fallo = err => toast('No se guardó: ' + err.message);
   const agregar = h('button', { type: 'button', class: 'ok', onclick: async () => {
@@ -173,7 +189,7 @@ function vBienvenida(app) {
   const diaUY = iso => new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'America/Montevideo' });
   function pintar() {
     if (!document.body.contains(zona)) return;
-    const l = BIENV || [], pend = l.filter(x => x.e === 'pendiente'), mand = l.filter(x => x.e === 'mandado');
+    const l = BIENV || [], pend = l.filter(x => x.e === 'pendiente').reverse(), mand = l.filter(x => x.e === 'mandado');
     const hoyN = mand.filter(x => diaUY(x.f) === hoy()).length, faltan = Math.max(0, BIENV_TOPE - hoyN), texto = textoBienvenida();
     const conocidos = contactosPorIG(), ms = todosMsgs(); let cont = 0, comp = 0;
     for (const x of mand) { const e = conocidos.get(x.u); if (!e) continue; const t = Date.parse(x.f);
@@ -181,18 +197,22 @@ function vBienvenida(app) {
       if ((S.ventas || []).some(v => v.empresa_id === e.id && COBRADA.includes(v.estado) && String(v.fecha) >= diaUY(x.f))) comp++; }
     const marcar = (u, est) => async ev => { ev.currentTarget.disabled = true;
       try { await cambiarBienvenida(z => z.map(x => x.u === u ? { ...x, e: est, f: new Date().toISOString() } : x)); toast(est === 'mandado' ? 'Anotado: @' + u : 'Listo, no aparece más'); } catch (err) { fallo(err); } pintar(); };
+    const resp = STOCK ? ['Hombre', 'Mujer'].map(g => [g, respuestaGenero(g, STOCK)]) : [];
     zona.replaceChildren(
-      h('div', { class: 'kpis' }, kpi(hoyN + ' / ' + BIENV_TOPE, 'mandados hoy'), kpi(mand.length, 'mandados en total'), kpi(cont, 'contestaron'), kpi(comp, 'compraron')),
-      pend.length ? h('div', { class: 'card' }, h('b', {}, 'Mensaje de hoy'), h('div', { class: 'pw-msg' }, texto),
-        nochebuenaAbierta() ? h('small', {}, 'Son inspiraciones: decilo en la primera respuesta, antes del precio.') : null,
-        h('div', { class: 'row rec-acc' }, h('button', { type: 'button', onclick: () => copiarTexto(texto, 'Mensaje copiado') }, ico('link', 16), ' Copiar mensaje'))) : vacio('No hay seguidores esperando la bienvenida. Pegá los nuevos arriba.', 'check'),
+      pend.length ? h('div', { class: 'card' }, h('small', {}, 'Mensaje de hoy'), h('div', { class: 'pw-msg' }, texto)) : vacio('No hay seguidores esperando la bienvenida. Pegá los nuevos arriba.', 'check'),
       pend.length && !faltan ? h('div', { class: 'banner info' }, ico('bell', 18), h('div', {}, 'Ya mandaste ' + BIENV_TOPE + ' hoy. Los ' + pend.length + ' que quedan siguen mañana, así Instagram no lo toma como spam.')) : '',
+      // en cada tarjeta, los pasos en orden: copiar uno borra el otro del portapapeles
       ...pend.slice(0, faltan).map(x => { const e = conocidos.get(x.u); return h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', { class: 'sp' }, '@' + x.u), e ? h('a', { href: '#/hilo/' + e.id }, 'Ya te escribió: ver el chat') : null),
-        h('div', { class: 'row rec-acc' }, h('button', { type: 'button', onclick: () => copiarTexto(x.u, 'Usuario copiado: ' + x.u) }, ico('instagram', 16), ' Copiar usuario'),
-          e ? null : h('button', { type: 'button', class: 'ok', onclick: marcar(x.u, 'mandado') }, ico('check', 16), ' Ya lo mandé'),
+        h('div', { class: 'row rec-acc' }, e ? null : h('button', { type: 'button', onclick: () => copiarTexto(x.u, 'Usuario copiado: ' + x.u) }, '1. Copiar usuario'),
+          e ? null : h('button', { type: 'button', onclick: () => copiarTexto(texto, 'Mensaje copiado') }, '2. Copiar mensaje'),
+          e ? null : h('button', { type: 'button', class: 'ok', onclick: marcar(x.u, 'mandado') }, '3. Ya lo mandé'),
           h('button', { type: 'button', class: 'sec', onclick: marcar(x.u, 'saltado') }, 'Saltear'))); }),
-      faltan && pend.length > faltan ? h('small', {}, 'Y ' + (pend.length - faltan) + ' más para los próximos días.') : '');
+      faltan && pend.length > faltan ? h('small', {}, 'Y ' + (pend.length - faltan) + ' más para los próximos días.') : '',
+      resp.length ? h('div', { class: 'card' }, h('b', {}, 'Cuando contestan'), h('small', { class: 'directo' }, 'Ofrecen solo lo que hay hoy en Stock.'),
+        ...resp.map(([g, t]) => t ? h('div', { class: 'web-recuperar' }, h('div', { class: 'pw-msg' }, t), h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => copiarTexto(t, 'Respuesta copiada') }, ico('link', 16), ' Copiar para ' + g.toLowerCase())))
+          : h('small', {}, 'Para ' + g.toLowerCase() + ' no hay stock de ninguno.'))) : '',
+      h('div', { class: 'kpis' }, kpi(hoyN + ' / ' + BIENV_TOPE, 'mandados hoy'), kpi(mand.length, 'mandados en total'), kpi(cont, 'contestaron'), kpi(comp, 'compraron')));
   }
-  leerBienvenida().then(pintar).catch(err => zona.replaceChildren(h('div', { class: 'banner bad' }, err.message)));
+  Promise.all([leerBienvenida(), cargarStock(true).catch(() => null)]).then(pintar).catch(err => zona.replaceChildren(h('div', { class: 'banner bad' }, err.message)));
 }
 Object.assign(VISTAS, { bienvenida: vBienvenida });
