@@ -113,3 +113,86 @@ function vistaPreviaImport(zona, r, nombreArchivo) {
     r.invalidos.length ? h('div', {}, h('small', {}, 'Inválidos (primeros 5):'), h('ul', {}, r.invalidos.slice(0, 5).map(d => h('li', {}, 'fila ' + d.fila + (d.nombre ? ' ' + d.nombre : '') + ': ' + d.motivo)))) : null,
     h('div', { class: 'row' }, agregar, h('button', { class: 'sec', type: 'button', onclick: () => tarjetaImportar(zona) }, 'Cancelar'))));
 }
+
+/* Bienvenida a seguidores nuevos de Instagram (23/12, Joaquín: "a los nuevos seguidores se les mande un mensaje de bienvenida" → "Sí,
+   armá la sección Bienvenida"). Instagram no avisa quién empezó a seguir ni deja escribirle primero por la API: Bruno pega los usuarios,
+   el CRM saca a los que ya conoce, da el mensaje para copiar y anota a quién se le mandó. Se manda a mano desde la app de Instagram.
+   Se guarda en config 'bienvenida': [{ u: usuario, a: agregado, e: 'pendiente' | 'mandado' | 'saltado', f: fecha }]. */
+const BIENV_TOPE = 20;   // por día, para que Instagram no lo tome como spam
+let BIENV = null;
+async function leerBienvenida() {
+  const { data, error } = await db.from('config').select('valor').eq('clave', 'bienvenida').maybeSingle();
+  if (error) throw new Error(error.message);
+  return (BIENV = data && Array.isArray(data.valor) ? data.valor : []);
+}
+// siempre relee antes de guardar: Bruno y Marito pueden estar usándola a la vez
+async function cambiarBienvenida(fn) {
+  const nueva = fn((await leerBienvenida()).slice());
+  const { error } = await db.from('config').upsert({ clave: 'bienvenida', valor: nueva });
+  if (error) throw new Error(error.message);
+  BIENV = nueva;
+}
+const nochebuenaAbierta = (d = hoy(), hora = new Date().getHours()) => d < '2026-12-24' || (d === '2026-12-24' && hora < 13);
+const textoBienvenida = (d, hora) => nochebuenaAbierta(d, hora)
+  ? '¡Hola! Soy Bruno, de MXC Perfumería 💙 Gracias por seguirnos. Si te falta un regalo, confirmando antes de las 13 del 24 llega para Nochebuena en Montevideo, Costa y Las Piedras 🎄 ¿Es para hombre o para mujer?'
+  : '¡Hola! Soy Bruno, de MXC Perfumería 💙 Gracias por seguirnos. Hacemos perfumes inspirados en los más conocidos, y en Montevideo, Costa y Las Piedras llegan en el día si confirmás antes de las 13 (lunes a sábado). ¿Qué perfume usás? Te digo cuál de los nuestros se parece más.';
+// "@ana, juan.perez", uno por renglón, links, o lo copiado de Instagram ("ana_p empezó a seguirte. 2 h")
+function usuariosPegados(txt) {
+  const out = new Set();
+  for (const parte of String(txt || '').split(/[\n,;]+/)) {
+    const pal = parte.trim().split(/\s+/).filter(Boolean); if (!pal.length) continue;
+    const arroba = pal.filter(p => p.startsWith('@'));
+    const usar = arroba.length ? arroba : /segui|follow/i.test(parte) ? pal.slice(0, 1) : pal;
+    for (const p of usar) { const u = normIG(p.replace(/[.:]+$/, '')); if (u) out.add(u.toLowerCase()); }
+  }
+  return [...out];
+}
+function contactosPorIG() {
+  const m = new Map();
+  for (const e of POR_ID.values()) for (const x of [e.instagram, (/^IG · (.+)$/.exec(e.nombre || '') || [])[1]]) { const u = normIG(x); if (u) m.set(u.toLowerCase(), e); }
+  return m;
+}
+function vBienvenida(app) {
+  app.append(h('h2', {}, 'Bienvenida'), h('p', { class: 'intro' }, 'Instagram no le avisa al CRM quién empezó a seguirte. Pegá acá los usuarios nuevos: el CRM saca a los que ya conoce, te da el mensaje y anota a quién se lo mandaste.'));
+  if (!db) return app.append(vacio('La Bienvenida se usa con el CRM conectado a la base.', 'message'));
+  const ta = h('textarea', { rows: 3, placeholder: '@usuario1, @usuario2… o uno por renglón', 'aria-label': 'Usuarios que empezaron a seguirte' });
+  const zona = h('div', {}, esqueleto(2));
+  const fallo = err => toast('No se guardó: ' + err.message);
+  const agregar = h('button', { type: 'button', class: 'ok', onclick: async () => {
+    const us = usuariosPegados(ta.value); if (!us.length) return toast('No encontré usuarios en lo que pegaste');
+    agregar.disabled = true;
+    try {
+      const conocidos = contactosPorIG(); let nuevos = 0, ya = 0, rep = 0;
+      await cambiarBienvenida(l => { nuevos = ya = rep = 0; const hay = new Set(l.map(x => x.u));
+        for (const u of us) { if (hay.has(u)) { rep++; continue; } if (conocidos.has(u)) { ya++; continue; } hay.add(u); l.push({ u, a: new Date().toISOString(), e: 'pendiente' }); nuevos++; }
+        return l; });
+      ta.value = ''; toast([nuevos + (nuevos === 1 ? ' agregado' : ' agregados'), ya && ya + ' ya en el CRM', rep && rep + ' ya en la lista'].filter(Boolean).join(' · '), 6000); pintar();
+    } catch (err) { fallo(err); } finally { agregar.disabled = false; }
+  } }, ico('check', 18), ' Agregar');
+  app.append(h('div', { class: 'card' }, h('label', {}, 'Seguidores nuevos', ta), h('div', { class: 'row' }, agregar)), zona);
+  const diaUY = iso => new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'America/Montevideo' });
+  function pintar() {
+    if (!document.body.contains(zona)) return;
+    const l = BIENV || [], pend = l.filter(x => x.e === 'pendiente'), mand = l.filter(x => x.e === 'mandado');
+    const hoyN = mand.filter(x => diaUY(x.f) === hoy()).length, faltan = Math.max(0, BIENV_TOPE - hoyN), texto = textoBienvenida();
+    const conocidos = contactosPorIG(), ms = todosMsgs(); let cont = 0, comp = 0;
+    for (const x of mand) { const e = conocidos.get(x.u); if (!e) continue; const t = Date.parse(x.f);
+      if (ms.some(m => m.empresa_id === e.id && dirEf(m) === 'in' && rtT(m.fecha) >= t)) cont++;
+      if ((S.ventas || []).some(v => v.empresa_id === e.id && COBRADA.includes(v.estado) && String(v.fecha) >= diaUY(x.f))) comp++; }
+    const marcar = (u, est) => async ev => { ev.currentTarget.disabled = true;
+      try { await cambiarBienvenida(z => z.map(x => x.u === u ? { ...x, e: est, f: new Date().toISOString() } : x)); toast(est === 'mandado' ? 'Anotado: @' + u : 'Listo, no aparece más'); } catch (err) { fallo(err); } pintar(); };
+    zona.replaceChildren(
+      h('div', { class: 'kpis' }, kpi(hoyN + ' / ' + BIENV_TOPE, 'mandados hoy'), kpi(mand.length, 'mandados en total'), kpi(cont, 'contestaron'), kpi(comp, 'compraron')),
+      pend.length ? h('div', { class: 'card' }, h('b', {}, 'Mensaje de hoy'), h('div', { class: 'pw-msg' }, texto),
+        nochebuenaAbierta() ? h('small', {}, 'Son inspiraciones: decilo en la primera respuesta, antes del precio.') : null,
+        h('div', { class: 'row rec-acc' }, h('button', { type: 'button', onclick: () => copiarTexto(texto, 'Mensaje copiado') }, ico('link', 16), ' Copiar mensaje'))) : vacio('No hay seguidores esperando la bienvenida. Pegá los nuevos arriba.', 'check'),
+      pend.length && !faltan ? h('div', { class: 'banner info' }, ico('bell', 18), h('div', {}, 'Ya mandaste ' + BIENV_TOPE + ' hoy. Los ' + pend.length + ' que quedan siguen mañana, así Instagram no lo toma como spam.')) : '',
+      ...pend.slice(0, faltan).map(x => { const e = conocidos.get(x.u); return h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', { class: 'sp' }, '@' + x.u), e ? h('a', { href: '#/hilo/' + e.id }, 'Ya te escribió: ver el chat') : null),
+        h('div', { class: 'row rec-acc' }, h('button', { type: 'button', onclick: () => copiarTexto(x.u, 'Usuario copiado: ' + x.u) }, ico('instagram', 16), ' Copiar usuario'),
+          e ? null : h('button', { type: 'button', class: 'ok', onclick: marcar(x.u, 'mandado') }, ico('check', 16), ' Ya lo mandé'),
+          h('button', { type: 'button', class: 'sec', onclick: marcar(x.u, 'saltado') }, 'Saltear'))); }),
+      faltan && pend.length > faltan ? h('small', {}, 'Y ' + (pend.length - faltan) + ' más para los próximos días.') : '');
+  }
+  leerBienvenida().then(pintar).catch(err => zona.replaceChildren(h('div', { class: 'banner bad' }, err.message)));
+}
+Object.assign(VISTAS, { bienvenida: vBienvenida });

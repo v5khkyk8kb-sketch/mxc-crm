@@ -1090,7 +1090,7 @@ async function cargarAds(zona) {
 /* ---------- menú lateral ---------- */
 const MENU = [
   ['Principal', [['hoy', 'home', 'Hoy'], ['claudio', 'sparkles', 'Claudio · para resolver']]],
-  ['Mensajes', [['bandeja', 'inbox', 'Bandeja (WA · IG · FB · TikTok)'], ['recuperar', 'star', 'Para recuperar (cotizados sin cerrar)'], ['links', 'cash', 'Links de pago (Mercado Pago)'], ['mails', 'mail', 'Mails']]],   // links: debajo de la Bandeja (16/12, Joaquín)
+  ['Mensajes', [['bandeja', 'inbox', 'Bandeja (WA · IG · FB · TikTok)'], ['recuperar', 'star', 'Para recuperar (cotizados sin cerrar)'], ['bienvenida', 'heart', 'Bienvenida (seguidores nuevos de Instagram)'], ['links', 'cash', 'Links de pago (Mercado Pago)'], ['mails', 'mail', 'Mails']]],   // links: debajo de la Bandeja (16/12, Joaquín)
   ['CRM', [['contactos', 'users', 'Contactos'], ['prospeccion', 'search', 'Alcance (perfumerías y locales)'], ['rendimiento', 'chart', 'Rendimiento'], ['embudo', 'funnel', 'Embudo de ventas'], ['pipeline', 'kanban', 'Pipeline'], ['seguimiento', 'star', 'Seguimiento especial'], ['embajadores', 'heart', 'Embajadores de la marca'],['ventas', 'cash', 'Ventas'], ['stock', 'cart', 'Stock (perfumes y movimientos)'], ['pedidos', 'cart', 'Pedidos web pagados'], ['gastos', 'receipt', 'Gastos'], ['tareas', 'calendar', 'Agenda y tareas']]],   // gastos: sección propia (17/12, Joaquín)
   ['Marketing', [['retargeting', 'clock', 'Retargeting'], ['meta', 'megaphone', 'Meta Ads'], ['instagram', 'instagram', 'Instagram']]],
   ['Sistema', [['sombra', 'sparkles', 'Respuestas en sombra'], ['mas', 'sliders', 'Más y ajustes']]],
