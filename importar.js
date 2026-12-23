@@ -138,12 +138,13 @@ const DESC_SEGUIDOR = 10, precioSeguidor = () => Math.round(precioUnidad() * (10
 const venceSeguidor = d => d <= PRECIO.promoHasta ? ', hasta el ' + +PRECIO.promoHasta.slice(8) + '/' + +PRECIO.promoHasta.slice(5, 7) : '';
 // auditor 23/12: los dos dicen que son inspiraciones, y cerca de un feriado se dice la fecha exacta (el 25/12 y el 1/1 no hay reparto)
 function textoBienvenida(d = hoy(), hora = new Date().getHours()) {
-  const base = '¡Hola! Soy Bruno, de MXC Perfumería 💙 Gracias por seguirnos. Hacemos perfumes inspirados en los más conocidos, y por seguirnos tenés ' + DESC_SEGUIDOR + '% en tu primera compra: cada uno te queda a ' + pesos(precioSeguidor()) + venceSeguidor(d);
-  if (nochebuenaAbierta(d, hora)) return base + '. Si te falta un regalo, confirmando hoy antes de las 13 llega para Nochebuena en Montevideo, Costa y Las Piedras 🎄 ¿Es para hombre o para mujer?';
+  // auditor 23/12: más corto, el 10% primero y cómo se usa (la web y los links cobran el precio completo: se aplica por chat)
+  const base = '¡Hola! Soy Bruno, de MXC Perfumería 💙 Por seguirnos tenés ' + DESC_SEGUIDOR + '% en tu primera compra: perfumes inspirados en los más conocidos a ' + pesos(precioSeguidor()) + venceSeguidor(d) + '. ';
+  if (nochebuenaAbierta(d, hora)) return base + 'Confirmando hoy antes de las 13 llega para Nochebuena en Montevideo, Costa y Las Piedras 🎄 Respondeme y te lo aplico: ¿es para hombre o para mujer?';
   let prox = d; if (!hayReparto(d) || hora >= 13) do prox = sumar(prox, 1); while (!hayReparto(prox));
-  const feriado = esFeriado, cerca = feriado(d) || feriado(sumar(d, 1)) && prox !== d;
+  const cerca = esFeriado(d) || esFeriado(sumar(d, 1)) && prox !== d;
   const dia = DIAS_LARGO[new Date(prox + 'T12:00:00').getDay()].toLowerCase() + ' ' + +prox.slice(8);
-  return base + '. En Montevideo, Costa y Las Piedras ' + (cerca ? 'te llegan el ' + dia + ' si confirmás antes de las 13 de ese día' : 'llegan en el día si confirmás antes de las 13 (lunes a sábado, menos feriados)') + '. ¿Qué perfume usás? Te digo cuál de los nuestros se parece más.';
+  return base + 'En Montevideo, Costa y Las Piedras ' + (cerca ? 'te llega el ' + dia : 'llega en el día confirmando antes de las 13 (lunes a sábado, menos feriados)') + '. Respondeme y te lo aplico: ¿qué perfume usás?';
 }
 // segunda respuesta: ofrece solo lo que hay en stock (los 2 que más se vendieron en 14 días). Sin decir "los que más salen": no siempre lo son
 function respuestaGenero(g, st) {
@@ -151,7 +152,7 @@ function respuestaGenero(g, st) {
   for (const v of S.ventas || []) if (v.estado !== 'Cancelado' && String(v.fecha) >= desde) for (const i of v.items || []) if (i.c) vend[i.c] = (vend[i.c] || 0) + Math.max(1, +i.q || 1);
   const hay = PRODUCTOS.filter(p => p.cat === 'perfume' && p.g === g && st[p.c] && st[p.c].stock > 0).sort((a, b) => (vend[b.c] || 0) - (vend[a.c] || 0)).slice(0, 2).map(p => p.n.replace(/^MXC\s+/, ''));
   if (!hay.length) return null;
-    return 'Para ' + g.toLowerCase() + ' tenemos ' + hay.join(' y ') + '. ' + (hay.length > 1 ? 'Son inspiraciones' : 'Es una inspiración') + ', Eau de Parfum de 100 ml, ' + (hay.length > 1 ? 'sellados' : 'sellado') + ' y con estuche. Con tu ' + DESC_SEGUIDOR + '% por seguirnos, cada uno te queda a ' + pesos(precioSeguidor()) + venceSeguidor(hoy()) + '. Llevando 2, el envío es gratis en Montevideo, Costa y Las Piedras. ¿' + (hay.length > 1 ? 'Cuál te mando' : 'Te lo mando') + '?';
+  return 'Para ' + g.toLowerCase() + ' tenemos ' + hay.join(' y ') + '. ' + (hay.length > 1 ? 'Son inspiraciones' : 'Es una inspiración') + ', Eau de Parfum de 100 ml, ' + (hay.length > 1 ? 'sellados' : 'sellado') + ' y con estuche. Con tu ' + DESC_SEGUIDOR + '% por seguirnos, cada uno te queda a ' + pesos(precioSeguidor()) + venceSeguidor(hoy()) + '. Llevando 2 te quedan en ' + pesos(Math.round(precioUnidad() * 2 * (100 - DESC_SEGUIDOR) / 100)) + ', con envío gratis en Montevideo, Costa y Las Piedras pagando por transferencia o Mercado Pago. ¿' + (hay.length > 1 ? 'Cuál te mando' : 'Te lo mando') + '?';
 }
 // "@ana, juan.perez", uno por renglón, links, o lo copiado de Instagram ("ana_p empezó a seguirte. 2 h")
 function usuariosPegados(txt) {
