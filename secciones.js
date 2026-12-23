@@ -177,7 +177,7 @@ function borrador(a) {
   if (a.tipo === 'Reactivar') return rev ? 'Hola! Cómo va? Hace un tiempo hablamos de los precios por mayor. Siguen interesados? 🙌' : 'Buenas! Te quedaste con ganas del perfume? 😊';
   if (a.tipo === 'Recompra') return 'Buenas' + (nom ? ' ' + nom : '') + '! Qué tal te fue con el ' + perf + '? 💙';   // aprobado: primero preguntar; el 10% recién si responde bien
   if (a.tipo === 'Posventa') return 'Buenas' + (nom ? ' ' + nom : '') + '! Te llegó bien el perfume? 😊';   // aprobado: después, si le gustó, pedir la reseña en Google Maps
-  if (a.tipo === 'Pago') return '¡Hola! 😊 ¿Pudiste hacer la transferencia? Apenas nos mandes el comprobante, pasamos tu pedido a logística 🚚 ' + (new Date().getHours() < 13 ? 'Si lo confirmás antes de las 13 h, ¡sale hoy mismo!' : 'Si lo confirmás hoy, sale mañana a primera hora.');   // bot/mensaje-transferencia.md
+  if (a.tipo === 'Pago') return '¡Hola! 😊 ¿Pudiste hacer la transferencia? Apenas nos mandes el comprobante, pasamos tu pedido a logística 🚚 ' + (llegaHoy() ? 'Si lo confirmás antes de las 13 h, ¡sale hoy mismo!' : 'Si lo confirmás hoy, sale ' + proxRepartoTxt() + '.');   // bot/mensaje-transferencia.md
   if (a.tipo === 'Seguimiento' || a.tipo === 'Cerrar') {
     const n = typeof nomCorto === 'function' ? nomCorto(e) : '', hola = 'Hola' + (n && n !== 'ustedes' ? ' ' + n : '') + '!';
     const cosa = e.etapa === 'Precios enviados' ? 'los precios por mayor' : e.etapa === 'Armando el pedido' ? 'el pedido' : 'lo que te pasé';
@@ -828,9 +828,10 @@ const burbuja = (m, soloHora, op = {}) => {
 // respuestas rápidas fijas: las guardadas de Instagram que aprobó Joaquín (ventas/respuestas-guardadas.md, 7/12/2026). Cortas a propósito.
 const PLANTILLAS = {
   'Hola': 'Buenas! 😊 Qué fragancia te interesaba?',
-  'Precio': enPromo() ? '$790 cada uno, en promo hasta el 31/1 (antes $990) 🔥 Si sos de Montevideo, Costa o Las Piedras y pedís antes de las 13, te llega hoy (lunes a sábado, menos feriados) 🚚 Y llevando 2, el envío ahí es gratis. ¿Cuál te gustó?'
-    : 'Salen ' + pesos(PRECIO.lista) + ' cada uno 🔥 Llevando 2 o más el envío es gratis en Montevideo, Costa y Las Piedras. Cuál te gustó?',
-  'Envío': 'Sí! En Montevideo, Ciudad de la Costa y Las Piedras el envío es $200 con 1 perfume y gratis desde 2. Si pedís antes de las 13 te llega hoy (de lunes a sábado) 🚚 De qué zona sos?',   // Bruno 21/12: aclarar lunes a sábado
+  // se arman al usarlas: después de las 13 o un día sin reparto no dicen "te llega hoy"
+  get 'Precio'() { return enPromo() ? '$790 cada uno, en promo hasta el 31/1 (antes $990) 🔥 ' + (llegaHoy() ? 'Si sos de Montevideo, Costa o Las Piedras y pedís antes de las 13, te llega hoy' : 'En Montevideo, Costa y Las Piedras, si lo pedís hoy, te llega ' + proxRepartoTxt()) + ' 🚚 Y llevando 2, el envío ahí es gratis. ¿Cuál te gustó?'
+    : 'Salen ' + pesos(PRECIO.lista) + ' cada uno 🔥 Llevando 2 o más el envío es gratis en Montevideo, Costa y Las Piedras. Cuál te gustó?'; },
+  get 'Envío'() { return 'Sí! En Montevideo, Ciudad de la Costa y Las Piedras el envío es $200 con 1 perfume y gratis desde 2. ' + (llegaHoy() ? 'Si pedís antes de las 13 te llega hoy' : 'Si lo pedís hoy, te llega ' + proxRepartoTxt()) + ' 🚚 De qué zona sos?'; },   // Bruno 21/12: aclarar lunes a sábado
   'Interior': 'Al interior enviamos por DAC, sale entre $220 y $250 y se paga en la agencia 📦 De qué ciudad sos?',
   'Retiro': 'También podés retirar en Animal Club El Pinar, Av. Giannattasio 5288 (lun a vie de 8 a 20, sáb de 8 a 14) 📍',
   'Originales?': 'Son inspiraciones exactas de las fragancias originales: Eau de Parfum de 100 ml, duran más de 8 h en la piel 💙 Cuál te gusta?',

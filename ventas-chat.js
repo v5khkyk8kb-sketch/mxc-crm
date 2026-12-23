@@ -503,10 +503,15 @@ Object.assign(VISTAS, { pedidos: vPedidosWeb });
 
 /* Envío con POS (20/12, Joaquín: "una opción para marcar envío con POS y el día que se manda"). Se marca el día y la base manda sola
    al cliente un WhatsApp ese día a las 9:00 (recordatorio con monto, sin recargo, sin efectivo) y a las 14:00 (salió el cadete).
-   Los manda pedido-web (acción 'recordatorios', conexión 42). Nunca se puede elegir domingo, 25/12 ni 1/1: no hay reparto. */
-const SIN_REPARTO = ['12-25', '01-01'];
+   Los manda pedido-web (acción 'recordatorios', conexión 42). Nunca se puede elegir domingo, 24, 25 y 26/12 ni 1/1: no hay reparto. */
+const SIN_REPARTO = ['12-25', '01-01'], SIN_REPARTO_FECHA = ['2026-12-24', '2026-12-26'];   // las sueltas: Joaquín 23/12, "no se reparte ni 24, ni 25 ni 26"
 const DIAS_LARGO = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
-const hayReparto = iso => { const d = new Date(iso + 'T12:00:00'); return d.getDay() !== 0 && !SIN_REPARTO.includes(iso.slice(5)); };
+const esFeriado = iso => SIN_REPARTO.includes(iso.slice(5)) || SIN_REPARTO_FECHA.includes(iso);
+const hayReparto = iso => new Date(iso + 'T12:00:00').getDay() !== 0 && !esFeriado(iso);
+// próximo día de reparto después de d: "mañana" o "el lunes 28"
+function proxRepartoTxt(d = hoy()) { let p = sumar(d, 1); while (!hayReparto(p)) p = sumar(p, 1);
+  return p === sumar(d, 1) ? 'mañana' : 'el ' + DIAS_LARGO[new Date(p + 'T12:00:00').getDay()].toLowerCase() + ' ' + +p.slice(8); }
+const llegaHoy = (d = hoy(), hora = new Date().getHours()) => hayReparto(d) && hora < 13;
 function diasDeReparto(n = 5) {
   const out = []; let d = hoy();
   for (let i = 0; out.length < n && i < 14; i++, d = sumar(d, 1)) if (hayReparto(d)) out.push(d);
@@ -550,7 +555,7 @@ const REC = { diasPrecio: 7, horasCallado: 12, diasSinCompra: 14 };
 const REC_PERF = [[/sauvage/i, 'el Sauvage'], [/polo|blue/i, 'el Polo Blue'], [/my ?way/i, 'el My Way'], [/olymp/i, 'el Olympéa'],
   [/la vie|vida es bella|belle/i, 'el La Vie Est Belle'], [/invictus/i, 'el Invictus'], [/phantom/i, 'el Phantom'], [/(\ba(cq|q|g)ua\s*di\s*gi[oòó]|\b(di|de)\s+gi[oòó])(?!ia|r)/i, 'el Acqua di Giò'], [/\b212\b/i, 'el 212 VIP Rosé']];
 // solo datos confirmados: promo $790 hasta el 31/1 y $990 desde el 1/2 (Joaquín 22/12), entrega en el día en la zona del cadete si confirma antes de las 13
-// (lunes a sábado), DAC al interior en 1 o 2 días, Nochebuena si pide antes de las 13 del 24/12 (solo zona del cadete). Auditor 21/12.
+// (lunes a sábado), DAC al interior en 1 o 2 días, Nochebuena si pide antes de las 13 del 23/12 (el 24 no hay reparto) (solo zona del cadete). Auditor 21/12.
 const REC_CADETE = /(montevideo|\bmvd\b|costa|pinar|solymar|lagomar|shangril|las piedras|carrasco|pocitos|cord[oó]n|malv[ií]n|buceo|prado|la blanqueada|parque batlle|punta carretas|col[oó]n|sayago|piedras blancas|maro[ñn]as|la teja|tres cruces|parque rod[oó]|aguada|reducto|atahualpa|paso molino|manga|toledo|pando|barros blancos|neptunia|salinas|atl[aá]ntida)/i;
 const REC_INTERIOR = /(interior|\bdac\b|agencia)/i;
 const zonaRecuperar = (e, txt) => { const z = [e.departamento, e.localidad, e.direccion, txt].join(' ');
@@ -563,11 +568,10 @@ function textoRecuperar(r, d = hoy(), ahoraH = new Date().getHours()) {   // d y
   const saludo = nom && /^[a-záéíóúñ]{3,}$/i.test(nom) && (!esUsuario || nom.length <= 8) ? '¡Hola ' + nom.charAt(0).toUpperCase() + nom.slice(1).toLowerCase() + '!' : '¡Hola!';
   const que = (r.perfume ? 'Te guardo ' + r.perfume + ' 💙' : (r.monto || 0) > 990 ? 'Te los guardo 💙' : 'Te lo guardo 💙')
     + ((r.monto || 0) >= 1580 && r.zona === 'cadete' ? ' El envío te sale gratis.' : '');   // 2 o más en la zona del cadete (auditor 21/12)
-  let prox = sumar(d, 1); while (!hayReparto(prox)) prox = sumar(prox, 1);
-  const proxTxt = prox === sumar(d, 1) ? 'mañana' : 'el ' + DIAS_LARGO[new Date(prox + 'T12:00:00').getDay()].toLowerCase();
+  const proxTxt = proxRepartoTxt(d);
   const llega = hayReparto(d) && ahoraH < 13 ? 'te llega hoy' : 'te llega ' + proxTxt;
-  const navidad = d < '2026-12-24' || (d === '2026-12-24' && ahoraH < 13);
-  const entrega = r.zona === 'cadete' ? (hayReparto(d) && ahoraH < 13 ? ' Si me confirmás antes de las 13, te llega hoy.' : ' Si lo pedís hoy, ' + llega + '.')
+  const navidad = d < '2026-12-23' || (d === '2026-12-23' && ahoraH < 13);
+  const entrega = r.zona === 'cadete' ? (navidad ? '' : hayReparto(d) && ahoraH < 13 ? ' Si me confirmás antes de las 13, te llega hoy.' : ' Si lo pedís hoy, ' + llega + '.')
     : r.zona === 'interior' ? ' Al interior va por DAC: llega en 1 o 2 días y el envío sale entre $220 y $250.'
     : navidad ? '' : ' En Montevideo, Costa y Las Piedras, ' + (hayReparto(d) && ahoraH < 13 ? 'pedí antes de las 13 y te llega hoy.' : 'si lo pedís hoy, ' + llega + '.');   // sin dato: el gancho de la entrega (auditor 21/12)
   // le cotizamos a $790 y ya terminó la promo (1/2): se le avisa el precio nuevo antes de "guardárselo" (Ley 17.250)
@@ -586,8 +590,8 @@ function textoRecuperar(r, d = hoy(), ahoraH = new Date().getHours()) {   // d y
     return (saludo + ' Hoy es el último día de la promo a $790 💙 ' + cuerpo).replace(/\s{2,}/g, ' ');
   }
   const precioOk = d <= PRECIO.promoHasta;   // confirma hasta el último día de la promo → paga $790 aunque pague o reciba después
-  const urgencia = navidad ? (r.zona === 'cadete' ? ' Y lo que pidas antes de las 13 del 24 llega para Nochebuena 🎄'
-      : r.zona === 'sin dato' ? ' En Montevideo, Costa y Las Piedras, lo que pidas antes de las 13 del 24 llega para Nochebuena 🎄' : ' Confirmando hasta el 31/1 te queda a $790 (después vuelve a $990).')
+  const urgencia = navidad ? (r.zona === 'cadete' ? ' Lo que pidas hoy antes de las 13 llega para Nochebuena 🎄'
+      : r.zona === 'sin dato' ? ' En Montevideo, Costa y Las Piedras, lo que pidas hoy antes de las 13 llega para Nochebuena 🎄' : ' Confirmando hasta el 31/1 te queda a $790 (después vuelve a $990).')
     : precioOk ? ' Confirmando hasta el 31/1 te queda a $790 (después vuelve a $990).' : '';
   return saludo + ' ¿Pudiste pensarlo? ' + que + entrega + urgencia;
 }
@@ -654,8 +658,7 @@ function textoRecuperarWeb(v, d = hoy(), ahoraH = new Date().getHours()) {
   const saludo = nom && /^[a-záéíóúñ]{3,12}$/i.test(nom) ? '¡Hola ' + nom.charAt(0).toUpperCase() + nom.slice(1).toLowerCase() + '!' : '¡Hola!';
   const perf = (v.items || []).map(i => String(i.n || '').replace(/^MXC\s+/i, '')).filter(Boolean);
   const de = perf.length === 1 ? 'del ' + perf[0] : perf.length ? 'de tus ' + perf.length + ' perfumes' : 'de tu perfume';
-  let prox = sumar(d, 1); while (!hayReparto(prox)) prox = sumar(prox, 1);
-  const proxTxt = prox === sumar(d, 1) ? 'mañana' : 'el ' + DIAS_LARGO[new Date(prox + 'T12:00:00').getDay()].toLowerCase();
+  const proxTxt = proxRepartoTxt(d);
   const entrega = /^Cadete/i.test(v.entrega || '') ? (hayReparto(d) && ahoraH < 13 ? ' Si lo pagás antes de las 13, te llega hoy 🚚' : ' Si lo pagás hoy, te llega ' + proxTxt + ' 🚚')
     : /retiro|pinar/i.test(v.entrega || '') ? ' Lo retirás en El Pinar (Animal Club).' : /dac|agencia|interior/i.test(v.entrega || '') ? ' Va por DAC y llega en 1 o 2 días.' : '';
   return /Transferencia/i.test(v.pago || '')
