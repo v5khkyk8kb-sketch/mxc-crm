@@ -139,7 +139,7 @@ const venceSeguidor = d => d <= PRECIO.promoHasta ? ', hasta el ' + +PRECIO.prom
 // auditor 23/12: los dos dicen que son inspiraciones, y cerca de un feriado se dice la fecha exacta (el 25/12 y el 1/1 no hay reparto)
 function textoBienvenida(d = hoy(), hora = new Date().getHours()) {
   // auditor 23/12: más corto, el 10% primero y cómo se usa (la web y los links cobran el precio completo: se aplica por chat)
-  const base = '¡Hola! Soy Bruno, de MXC Perfumería 💙 Por seguirnos tenés ' + DESC_SEGUIDOR + '% en tu primera compra: perfumes inspirados en los más conocidos a ' + pesos(precioSeguidor()) + venceSeguidor(d) + '. ';
+  const base = '¡Hola! Soy Bruno, de MXC Perfumería 💙 Por seguirnos tenés ' + DESC_SEGUIDOR + '% en tu primera compra: perfumes inspirados en los más conocidos a ' + pesos(precioSeguidor()) + ' en vez de ' + pesos(precioUnidad()) + venceSeguidor(d) + '. ';   // OJO: el bot reconoce el descuento por "por seguirnos" + "10%" (bot/build/js/cerebro.js, MARCA_SEGUIDOR): no sacarlos
   if (nochebuenaAbierta(d, hora)) return base + 'Confirmando hoy antes de las 13 llega para Nochebuena en Montevideo, Costa y Las Piedras 🎄 Respondeme y te lo aplico: ¿es para hombre o para mujer?';
   let prox = d; if (!hayReparto(d) || hora >= 13) do prox = sumar(prox, 1); while (!hayReparto(prox));
   const cerca = esFeriado(d) || esFeriado(sumar(d, 1)) && prox !== d;
