@@ -1154,7 +1154,10 @@ const TXT_RUBRO = Object.fromEntries([
   ...['Barbería', 'Peluquería', 'Estética', 'Uñas', 'Tienda de ropa', 'Regalería', 'Cosmética', 'Perfumería'].map(r => [r, TXT_LOCAL]),
   ...['Inmobiliaria', 'Estudio contable', 'Escribanía', 'Concesionaria'].map(r => [r, TXT_EMPRESA])]);
 const asuntoRubro = e => TXT_RUBRO[e.rubro].asunto(nomCorto(e));
-const textoRubro = (e, c) => { const t = TXT_RUBRO[e.rubro]; return t && (c === 'mail' ? t.mail : t.ig) ? (c === 'mail' ? t.mail : t.ig)(nomCorto(e)) : null; };
+// 22/12, Joaquín: "Sí, el mismo": el primer DM de Instagram a locales es el mismo texto que el WhatsApp (dice que son inspiraciones, el
+// margen y una frase por rubro). Sin links ni teléfonos, como pide la regla de los DM.
+const textoRubro = (e, c) => { const t = TXT_RUBRO[e.rubro]; if (c === 'instagram' && t === TXT_LOCAL) return waLocal1(e.rubro);
+  return t && (c === 'mail' ? t.mail : t.ig) ? (c === 'mail' ? t.mail : t.ig)(nomCorto(e)) : null; };
 function escribirRubro(e, c) {
   if (bloqueada(e)) return toast('Está en No contactar: no se envía nada');
   if (!textoRubro(e, c)) return toast('No hay texto aprobado para ' + (e.rubro || 'este rubro') + ' por ' + (c === 'mail' ? 'mail' : 'Instagram') + ': escribilo desde la ficha');
