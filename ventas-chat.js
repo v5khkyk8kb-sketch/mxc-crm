@@ -70,7 +70,8 @@ const ORIGENES_CLIENTE = ['Anuncio de Instagram', 'Instagram sin anuncio', 'Reco
 /* Cargar una venta en 2 toques: cuántos perfumes, el total y si ya pagó. Sin ventanas emergentes. */
 function formVentaRapida(e, o = {}) {
   const fecha = o.fecha || hoy(), respeta = promoDic(e, fecha), pu = respeta === 'confirmo' ? PRECIO.promo : precioUnidad(fecha);
-  const sugerido = u => u >= PRECIO.mayoristaDesde ? u * PRECIO.mayorista : u * pu;   // solo precios confirmados (app.js → PRECIO)
+  let conPOS = false;   // con POS el envío se cobra siempre (Joaquín 23/12)
+  const sugerido = u => (u >= PRECIO.mayoristaDesde ? u * PRECIO.mayorista : u * pu) + (conPOS ? ENVIO_CADETE : 0);   // solo precios confirmados (app.js → PRECIO)
   const uIni = o.monto && o.monto % pu === 0 ? o.monto / pu
     : o.monto && o.monto % PRECIO.mayorista === 0 && o.monto / PRECIO.mayorista >= PRECIO.mayoristaDesde ? o.monto / PRECIO.mayorista : 1;
   let totalTocado = !!o.monto;
@@ -113,8 +114,9 @@ function formVentaRapida(e, o = {}) {
       h('b', {}, iso === hoy() ? 'Hoy' : iso === sumar(hoy(), 1) ? 'Mañana' : DIAS_LARGO[new Date(iso + 'T12:00:00').getDay()]), h('small', {}, fmtF(iso).slice(0, 5)))));
   const posChk = o.soloPagado ? null : h('label', { class: 'pos-chk' }, h('input', { type: 'checkbox', onchange: ev => {
     posZona.hidden = !ev.target.checked; if (!ev.target.checked) posDia = null;
+    conPOS = ev.target.checked; if (!totalTocado) tot.value = sugerido(Math.max(1, Math.round(+uni.value) || 1));
     if (ev.target.checked && est) { estado = 'Falta pago'; [...est.children].forEach(b => b.setAttribute('aria-checked', String(b.textContent === 'Falta pagar'))); }
-  } }), ' Paga con POS al recibir (le avisamos a las 9:00 y a las 14:00)');
+  } }), ' Paga con POS al recibir: sumá ' + pesos(ENVIO_CADETE) + ' de envío, aunque lleve 2 o más (le avisamos a las 9:00 y a las 14:00)');
   // origen: se pregunta una sola vez por cliente (queda en campos.conocio). Si escribió desde un anuncio (el webhook guardó
   // campos.anuncio), ya viene marcado "Anuncio de Instagram" y basta con guardar.
   const ce = e.campos || {};
@@ -533,6 +535,7 @@ function envioPOS(v) {
         toast('Envío con POS ' + nomDia(iso) + ': avisos a las 9:00 y 14:00'); ruta();
       } }, h('b', {}, iso === hoy() ? 'Hoy' : iso === sumar(hoy(), 1) ? 'Mañana' : DIAS_LARGO[new Date(iso + 'T12:00:00').getDay()]), h('small', {}, fmtF(iso).slice(0, 5))))),
       ahora >= '09:00' && diasDeReparto(1)[0] === hoy() ? h('small', {}, 'Si elegís hoy: el aviso de las 9:00 ya no sale' + (ahora < '14:00' ? '; el de las 14:00 sí.' : ' y el de las 14:00 tampoco.')) : null,
+      h('small', {}, 'Con POS el envío son ' + pesos(ENVIO_CADETE) + ' siempre. Esta venta está en ' + pesos(v.total || 0) + ' y ese es el monto que se le avisa: fijate que ya lo incluya.'),
       h('button', { type: 'button', class: 'sec', onclick: () => pintar() }, 'Cancelar'));
   };
   const pintar = () => {
@@ -567,7 +570,7 @@ function textoRecuperar(r, d = hoy(), ahoraH = new Date().getHours()) {   // d y
   const nom = crudo.replace(/^(IG|FB|WA|TikTok) · /, '').split(/[\s._\d-]/)[0];
   const saludo = nom && /^[a-záéíóúñ]{3,}$/i.test(nom) && (!esUsuario || nom.length <= 8) ? '¡Hola ' + nom.charAt(0).toUpperCase() + nom.slice(1).toLowerCase() + '!' : '¡Hola!';
   const que = (r.perfume ? 'Te guardo ' + r.perfume + ' 💙' : (r.monto || 0) > 990 ? 'Te los guardo 💙' : 'Te lo guardo 💙')
-    + ((r.monto || 0) >= 1580 && r.zona === 'cadete' ? ' El envío te sale gratis.' : '');   // 2 o más en la zona del cadete (auditor 21/12)
+    + ((r.monto || 0) >= 1580 && r.zona === 'cadete' ? ' Pagando por transferencia o Mercado Pago, el envío te sale gratis.' : '');   // 2 o más en la zona del cadete (auditor 21/12)
   const proxTxt = proxRepartoTxt(d);
   const llega = hayReparto(d) && ahoraH < 13 ? 'te llega hoy' : 'te llega ' + proxTxt;
   const navidad = d < '2026-12-23' || (d === '2026-12-23' && ahoraH < 13);
@@ -584,7 +587,7 @@ function textoRecuperar(r, d = hoy(), ahoraH = new Date().getHours()) {   // d y
     const preg = varios ? ' ¿Te los mando?' : ' ¿Te lo mando?';
     const cuando = hayReparto(d) && ahoraH < 13 ? 'si confirmás antes de las 13, te llega hoy.' : 'si lo pedís hoy, te llega ' + proxTxt + '.';
     let cuerpo;
-    if (r.zona === 'cadete') cuerpo = (obj ? obj + (varios ? ', y llevando 2 el envío te sale gratis. ' + cuando.charAt(0).toUpperCase() + cuando.slice(1) : ': ' + cuando) : cuando.charAt(0).toUpperCase() + cuando.slice(1)) + ' Mañana vuelve a $990.' + preg;
+    if (r.zona === 'cadete') cuerpo = (obj ? obj + (varios ? ', y pagando por transferencia o Mercado Pago el envío te sale gratis. ' + cuando.charAt(0).toUpperCase() + cuando.slice(1) : ': ' + cuando) : cuando.charAt(0).toUpperCase() + cuando.slice(1)) + ' Mañana vuelve a $990.' + preg;
     else if (r.zona === 'interior') cuerpo = (obj ? obj + '. ' : '') + 'Al interior va por DAC: llega en 1 o 2 días y el envío sale entre $220 y $250. Mañana vuelve a $990.' + preg;
     else cuerpo = (obj ? obj + '. ' : '') + '¿De qué zona sos? En Montevideo, Costa y Las Piedras, ' + cuando + ' Mañana vuelve a $990.';
     return (saludo + ' Hoy es el último día de la promo a $790 💙 ' + cuerpo).replace(/\s{2,}/g, ' ');

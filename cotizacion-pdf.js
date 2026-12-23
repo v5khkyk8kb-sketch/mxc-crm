@@ -3,7 +3,7 @@
 
 // PDF mínimo A4 con Helvetica (WinAnsi: acentos y ñ andan; lo que no entra en Latin-1 se cambia por '?')
 function pdfCotizacion(e, c) {
-  const r = calcular(c.items, c.desc, c.entrega, e), W = 595, H = 842, ops = [];
+  const r = calcular(c.items, c.desc, c.entrega, e, c.pago), W = 595, H = 842, ops = [];
   const lat = s => String(s ?? '').replace(/[•·]/g, '-').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[–—]/g, '-').replace(/[^\x20-\x7e\xa0-\xff]/g, '?');
   const esc = s => lat(s).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
   const ANCHO = { '0': 556, '1': 556, '2': 556, '3': 556, '4': 556, '5': 556, '6': 556, '7': 556, '8': 556, '9': 556, '$': 556, '.': 278, ',': 278, '-': 333, ' ': 278, '%': 889 };

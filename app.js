@@ -77,9 +77,10 @@ const ENTREGAS = ['Cadete (Montevideo, Ciudad de la Costa, Las Piedras)', 'Inter
 const ESTADOS_VENTA = ['Falta pago', 'Para enviar', 'Enviado', 'Entregado', 'Cancelado'];
 const COBRADA = ['Para enviar', 'Enviado', 'Entregado'];   // estados de una venta ya pagada
 const pesos = n => '$' + Math.round(n).toLocaleString('es-UY');
-// Envío al cliente: cadete $200 con 1 perfume, gratis desde 2. Interior: lo paga el cliente en la agencia. Retiro: sin costo.
+// Envío al cliente: cadete $200 con 1 perfume, gratis desde 2; con POS al recibir, $200 siempre (Joaquín 23/12: "Sí, $200"). Interior: lo paga el cliente en la agencia. Retiro: sin costo.
 const ENVIO_CADETE = 200, ENVIO_GRATIS_DESDE = 2;
-const envioDe = (entrega, unidades) => /^Cadete/.test(entrega || '') && unidades < ENVIO_GRATIS_DESDE ? ENVIO_CADETE : 0;
+const esPOS = pago => /^POS/i.test(pago || '');
+const envioDe = (entrega, unidades, pago) => /^Cadete/.test(entrega || '') && (unidades < ENVIO_GRATIS_DESDE || esPOS(pago)) ? ENVIO_CADETE : 0;
 // Lo que te cuesta a vos cada entrega (para la ganancia): cadete $183, despacho por agencia $70, retiro en el local $25 de atención.
 // lo que cuesta atender una venta cerrada por chat: Bruno, $50 (las de la web y Mercado Libre no). Igual que costo_atencion en la base (conexión 41)
 const esVentaChat = v => !String(v.externo_id || '').startsWith('web:') && !/mercado ?libre/i.test(v.pago || '') && !/^(o|ml)[:_]/i.test(String(v.externo_id || ''));
@@ -92,13 +93,13 @@ function descRecompra(unidades, compro) {
   if (!compro || unidades >= PRECIO.mayoristaDesde) return 0;
   return PRECIO.recompra;
 }
-function calcular(items, descManual, entrega, e) {
+function calcular(items, descManual, entrega, e, pago) {
   const validas = (items || []).filter(i => PROD[i.c] && i.q > 0);
   const unidades = validas.reduce((a, i) => a + i.q, 0), mayorista = unidades >= PRECIO.mayoristaDesde;
   const pu = mayorista ? PRECIO.mayorista : promoDic(e) === 'confirmo' ? PRECIO.promo : precioUnidad();
   const lineas = validas.map(i => ({ ...i, prod: PROD[i.c], pu, sub: pu * i.q }));
   const auto = descRecompra(unidades, yaCompro(e)), desc = Math.max(0, Math.min(20, descManual != null && descManual !== '' ? (+descManual || 0) : auto));
-  const bruto = lineas.reduce((a, l) => a + l.sub, 0), descMonto = Math.round(bruto * desc / 100), envio = lineas.length ? envioDe(entrega, unidades) : 0;
+  const bruto = lineas.reduce((a, l) => a + l.sub, 0), descMonto = Math.round(bruto * desc / 100), envio = lineas.length ? envioDe(entrega, unidades, pago) : 0;
   return { lineas, unidades, mayorista, pu, auto, desc, bruto, descMonto, envio, total: bruto - descMonto + envio };
 }
 function costoDe(items) { let c = 0; for (const i of items || []) { const p = PROD[i.c]; if (p) c += p.cu * i.q; } return c; }   // UYU: COSTO_PERFUME ($210,06) por perfume
@@ -678,7 +679,7 @@ function vPipeline(app, arg) {
 /* ---- cotizador y ventas ---- */
 const resumenItems = items => (items || []).filter(i => PROD[i.c] || i.n).map(i => i.q + '× ' + (PROD[i.c] ? PROD[i.c].n : i.n)).join(', ');   // i.n: producto de Mercado Libre (título de la publicación)
 function textoCotizacion(e, c) {
-  const r = calcular(c.items, c.desc, c.entrega, e), antes = !r.mayorista && enPromo() ? ' (antes ' + pesos(PRECIO.lista) + ')'
+  const r = calcular(c.items, c.desc, c.entrega, e, c.pago), antes = !r.mayorista && enPromo() ? ' (antes ' + pesos(PRECIO.lista) + ')'
     : !r.mayorista && r.pu === PRECIO.promo && promoDic(e) === 'confirmo' ? ' (precio de promo que te respetamos)' : '';
   return ['Te paso el resumen del pedido 🙌', '',
     ...r.lineas.map(l => `• ${l.q} × ${l.prod.n.replace(/^MXC /, '')}: ${pesos(l.pu)} c/u${antes}`),   // en los mensajes, el perfume sin "MXC" adelante (voz de MXC)
@@ -709,7 +710,7 @@ function vCotizar(app, arg) {
       h('button', { class: 'sec', onclick: () => { C.items.push({ c: (PRODUCTOS.find(p => !C.items.some(i => i.c === p.c)) || PRODUCTOS[0]).c, q: 1 }); pintarLineas(); pintar(); } }, '+ Perfume'));
   }
   function pintar() {
-    const r = calcular(C.items, C.desc, C.entrega, e), txt = textoCotizacion(e, C);
+    const r = calcular(C.items, C.desc, C.entrega, e, C.pago), txt = textoCotizacion(e, C);
     descI.placeholder = 'auto: ' + r.auto + '%';
     res.replaceChildren(
       typeof avisoStock === 'function' ? avisoStock(C.items) : null,
@@ -717,7 +718,7 @@ function vCotizar(app, arg) {
       h('div', { class: 'dato' }, h('span', {}, 'Precio por unidad'), h('span', {}, pesos(r.pu) + (r.mayorista ? ' (por mayor)' : enPromo() ? ' (antes ' + pesos(PRECIO.lista) + ')' : ''))),
       h('div', { class: 'dato' }, h('span', {}, 'Subtotal'), h('span', {}, pesos(r.bruto))),
       h('div', { class: 'dato' }, h('span', {}, 'Descuento'), h('span', {}, r.desc + '%' + (r.desc !== r.auto ? ' (manual; el automático daría ' + r.auto + '%)' : r.desc ? ' (recompra)' : ''))),
-      /^Cadete/.test(C.entrega || '') ? h('div', { class: 'dato' }, h('span', {}, 'Envío por cadete'), h('span', {}, r.envio ? pesos(r.envio) : 'Gratis (desde ' + ENVIO_GRATIS_DESDE + ' perfumes)')) : null,
+      /^Cadete/.test(C.entrega || '') ? h('div', { class: 'dato' }, h('span', {}, 'Envío por cadete'), h('span', {}, r.envio ? pesos(r.envio) + (esPOS(C.pago) && r.unidades >= ENVIO_GRATIS_DESDE ? ' (con POS se cobra siempre)' : '') : 'Gratis (desde ' + ENVIO_GRATIS_DESDE + ' perfumes)')) : null,
       promoDic(e) ? h('div', { class: 'banner warn aviso-promo' }, AVISO_PROMO[promoDic(e)]) : null,   // auditor 21/12: que Bruno vea por qué
       h('div', { class: 'dato' }, h('span', {}, h('b', {}, 'Total')), h('span', {}, h('b', {}, pesos(r.total)))),
       h('pre', {}, txt),
@@ -736,7 +737,7 @@ function vCotizar(app, arg) {
         h('button', { class: 'ok', onclick: () => registrarVenta(e, C, r) }, 'Registrar venta'),
         db && typeof ventaConLink === 'function' && !e.no_contactar && h('button', { class: 'ok', onclick: ev => ventaConLink(e, C, r, ev.currentTarget) }, ico('link', 18), ' Venta + link de Mercado Pago')));
   }
-  app.append(h('h3', {}, 'Perfumes'), h('div', { class: 'card' }, lineas, h('small', {}, 'Desde ' + PRECIO.mayoristaDesde + ' perfumes va solo el precio por mayor (' + pesos(PRECIO.mayorista) + ' c/u) y se habilita el presupuesto en PDF. Envío por cadete gratis desde ' + ENVIO_GRATIS_DESDE + '.')),
+  app.append(h('h3', {}, 'Perfumes'), h('div', { class: 'card' }, lineas, h('small', {}, 'Desde ' + PRECIO.mayoristaDesde + ' perfumes va solo el precio por mayor (' + pesos(PRECIO.mayorista) + ' c/u) y se habilita el presupuesto en PDF. Envío por cadete gratis desde ' + ENVIO_GRATIS_DESDE + '; con POS al recibir, ' + pesos(ENVIO_CADETE) + ' siempre.')),
     h('h3', {}, 'Condiciones'), h('div', { class: 'card' },
       h('label', {}, 'Descuento % (vacío = automático; tope 20%)'), descI,
       h('label', {}, 'Entrega'), selF(ENTREGAS, 'entrega'), h('label', {}, 'Forma de pago'), selF(PAGOS, 'pago'), notaI),

@@ -829,15 +829,15 @@ const burbuja = (m, soloHora, op = {}) => {
 const PLANTILLAS = {
   'Hola': 'Buenas! 😊 Qué fragancia te interesaba?',
   // se arman al usarlas: después de las 13 o un día sin reparto no dicen "te llega hoy"
-  get 'Precio'() { return enPromo() ? '$790 cada uno, en promo hasta el 31/1 (antes $990) 🔥 ' + (llegaHoy() ? 'Si sos de Montevideo, Costa o Las Piedras y pedís antes de las 13, te llega hoy' : 'En Montevideo, Costa y Las Piedras, si lo pedís hoy, te llega ' + proxRepartoTxt()) + ' 🚚 Y llevando 2, el envío ahí es gratis. ¿Cuál te gustó?'
-    : 'Salen ' + pesos(PRECIO.lista) + ' cada uno 🔥 Llevando 2 o más el envío es gratis en Montevideo, Costa y Las Piedras. Cuál te gustó?'; },
-  get 'Envío'() { return 'Sí! En Montevideo, Ciudad de la Costa y Las Piedras el envío es $200 con 1 perfume y gratis desde 2. ' + (llegaHoy() ? 'Si pedís antes de las 13 te llega hoy' : 'Si lo pedís hoy, te llega ' + proxRepartoTxt()) + ' 🚚 De qué zona sos?'; },   // Bruno 21/12: aclarar lunes a sábado
+  get 'Precio'() { return enPromo() ? '$790 cada uno, en promo hasta el 31/1 (antes $990) 🔥 ' + (llegaHoy() ? 'Si sos de Montevideo, Costa o Las Piedras y pedís antes de las 13, te llega hoy' : 'En Montevideo, Costa y Las Piedras, si lo pedís hoy, te llega ' + proxRepartoTxt()) + ' 🚚 Y llevando 2, el envío ahí es gratis pagando por transferencia o Mercado Pago. ¿Cuál te gustó?'
+    : 'Salen ' + pesos(PRECIO.lista) + ' cada uno 🔥 Llevando 2 o más, el envío es gratis en Montevideo, Costa y Las Piedras pagando por transferencia o Mercado Pago. Cuál te gustó?'; },
+  get 'Envío'() { return 'Sí! En Montevideo, Ciudad de la Costa y Las Piedras el envío es $200 con 1 perfume, y gratis desde 2 pagando por transferencia o Mercado Pago. ' + (llegaHoy() ? 'Si pedís antes de las 13 te llega hoy' : 'Si lo pedís hoy, te llega ' + proxRepartoTxt()) + ' 🚚 De qué zona sos?'; },   // Bruno 21/12: aclarar lunes a sábado
   'Interior': 'Al interior enviamos por DAC, sale entre $220 y $250 y se paga en la agencia 📦 De qué ciudad sos?',
   'Retiro': 'También podés retirar en Animal Club El Pinar, Av. Giannattasio 5288 (lun a vie de 8 a 20, sáb de 8 a 14) 📍',
   'Originales?': 'Son inspiraciones exactas de las fragancias originales: Eau de Parfum de 100 ml, duran más de 8 h en la piel 💙 Cuál te gusta?',
   'Duración': 'Duran más de 8 h en la piel y más de 12 h en la ropa ✨',
   'Garantía': 'Vienen nuevos, sellados, con estuche y 6 meses de garantía 💙',
-  'Pago': 'Podés pagar por transferencia, Abitab, RedPagos o Mercado Pago (con recargo), y con POS al recibir en la zona del cadete 💳',
+  'Pago': 'Podés pagar por transferencia, Abitab, RedPagos o Mercado Pago (con recargo), y con POS al recibir en la zona del cadete (con POS el envío sale $200) 💳',
   'Cerrar': 'Perfecto! Pasame nombre, dirección y un teléfono y te lo agendo 🙌',
   'Seguimiento': 'Buenas! Te quedaste con alguna duda del perfume? 😊',
   'Por mayor': 'Por mayor salen $550 cada uno desde 8, mezclando las fragancias que quieras 📦 Para revender o para regalos?',
@@ -1151,7 +1151,7 @@ const TXT_LOCAL = {
   segMail: () => 'Hola, ¿cómo va? ¿Llegaron a ver el kit de los perfumes? Si quieren probar con 8, me avisan y lo coordinamos. Si no es para ustedes, no hay drama, me dicen y no les escribo más.\nJoaquín · MXC Perfumería' };
 const TXT_EMPRESA = {
   tipo: 'Empresa', asunto: n => 'Regalos de fin de año para el equipo de ' + n,
-  mail: () => 'Hola, ¿cómo andan?\n\nSoy Joaquín, de MXC Perfumería, de Ciudad de la Costa. Les escribo por los regalos de fin de año: tenemos Eau de Parfum de 100 ml con estuche, inspirados en las fragancias más conocidas: Invictus, Sauvage, Phantom y Polo Blue para hombre, y Olympéa, My Way, La Vie Est Belle y 212 VIP Rosé para mujer.\n\nPara empresas salen ' + pesos(PRECIO.mayorista) + ' cada uno desde ' + PRECIO.mayoristaDesde + ', y se pueden combinar como quieran. En Montevideo, Ciudad de la Costa y Las Piedras el envío es gratis.\n\nLes dejo el catálogo adjunto. Si les sirve, respóndanme con cuántos necesitan y lo armamos.\n\nSaludos,\nJoaquín\nMXC Perfumería · @mxc.perfumes\n\n(Si no quieren recibir más mails, respondan "no".)' + ADJ,
+  mail: () => 'Hola, ¿cómo andan?\n\nSoy Joaquín, de MXC Perfumería, de Ciudad de la Costa. Les escribo por los regalos de fin de año: tenemos Eau de Parfum de 100 ml con estuche, inspirados en las fragancias más conocidas: Invictus, Sauvage, Phantom y Polo Blue para hombre, y Olympéa, My Way, La Vie Est Belle y 212 VIP Rosé para mujer.\n\nPara empresas salen ' + pesos(PRECIO.mayorista) + ' cada uno desde ' + PRECIO.mayoristaDesde + ', y se pueden combinar como quieran. En Montevideo, Ciudad de la Costa y Las Piedras el envío es gratis pagando por transferencia o Mercado Pago.\n\nLes dejo el catálogo adjunto. Si les sirve, respóndanme con cuántos necesitan y lo armamos.\n\nSaludos,\nJoaquín\nMXC Perfumería · @mxc.perfumes\n\n(Si no quieren recibir más mails, respondan "no".)' + ADJ,
   ig: null,   // no hay DM aprobado para empresas
   segMail: () => 'Hola, ¿cómo va? ¿Pudieron ver lo de los perfumes para fin de año? Si les sirve, me pasan la cantidad y lo coordinamos. Si no, me avisan y no les escribo más.\nJoaquín · MXC Perfumería' };
 const TXT_RUBRO = Object.fromEntries([
