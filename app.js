@@ -68,7 +68,7 @@ const AVISO_PROMO = { confirmo: 'Le cotizaste $790 en la promo. Si confirmó has
 // $210,06 (frasco $80,06 + perfume $130) y Bruno $50 por cada venta cerrada por chat. Los mismos que usa la base (conexión 41).
 const COSTO_PERFUME = 210.06, COSTO_BRUNO = 50;
 const PRODUCTOS = [
-  ['MXC-INV', 'MXC Invictus', 'Hombre'], ['MXC-PHA', 'MXC Phantom', 'Hombre'], ['MXC-SAU', 'MXC Sauvage', 'Hombre'], ['MXC-POL', 'MXC Polo Blue', 'Hombre'],
+  ['MXC-INV', 'MXC Invictus', 'Hombre'], ['MXC-PHA', 'MXC Phantom', 'Hombre'], ['MXC-SAU', 'MXC Sauvage', 'Hombre'], ['MXC-POL', 'MXC Polo Blue', 'Hombre'], ['MXC-ADG', 'MXC Acqua di Giò', 'Hombre'],
   ['MXC-OLY', 'MXC Olympéa', 'Mujer'], ['MXC-MYW', 'MXC My Way', 'Mujer'], ['MXC-LVB', 'MXC La Vie Est Belle', 'Mujer'], ['MXC-212', 'MXC 212 VIP Rosé', 'Mujer']
 ].map(([c, n, g]) => ({ c, n, g, cat: 'perfume', cu: COSTO_PERFUME, get p() { return precioUnidad(); } }));   // p = precio de hoy (pasa solo a $990 el 1/2/2027); costo COSTO_PERFUME
 const PROD = Object.fromEntries(PRODUCTOS.map(p => [p.c, p]));

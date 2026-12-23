@@ -181,7 +181,7 @@ function seccionPagosMP(app) {
 // sin producto si no es un perfume (desodorante, vasos, combos…) o si el título nombra dos perfumes.
 const productoDeTitulo = t => { t = String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   if (/(desodorante|antitranspirante|body\s*splash|\bcremas?\b|\bjabon|\bshampoo|\bvasos?\b|\bcopas?\b|\btermos?\b|\bled\b|sustrato|\bcombos?\b|\bpacks?\b|\bkits?\b|\bsets?\b)/.test(t)) return null;
-  const cods = [[/invictus/, 'MXC-INV'], [/phantom/, 'MXC-PHA'], [/sauvage/, 'MXC-SAU'], [/polo\s*blue/, 'MXC-POL'], [/olympea/, 'MXC-OLY'],
+  const cods = [[/invictus/, 'MXC-INV'], [/phantom/, 'MXC-PHA'], [/sauvage/, 'MXC-SAU'], [/polo\s*blue/, 'MXC-POL'], [/(\ba(cq|q|g)ua\s*di\s*gio|\bdi\s+gio)(?!ia|r)/, 'MXC-ADG'], [/olympea/, 'MXC-OLY'],
     [/my\s*way/, 'MXC-MYW'], [/vie\s*est\s*belle/, 'MXC-LVB'], [/\b212\b|vip\s*rose/, 'MXC-212']].filter(([re]) => re.test(t)).map(x => x[1]);
   return cods.length === 1 ? cods[0] : null; };
 let GPP_PERIODO = 'mes';

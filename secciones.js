@@ -211,7 +211,7 @@ function respuestaPara(t, rev) {
   return null;
 }
 /* De qué perfume habla el cliente y cuánto stock hay (11/12): el stock es el de la planilla, que se lee cada 30 min */
-const PERF_RX = [['MXC-INV', /invictus/i], ['MXC-PHA', /phantom/i], ['MXC-SAU', /sauvage/i], ['MXC-POL', /polo\s*blue/i], ['MXC-OLY', /olymp[eé]a/i],
+const PERF_RX = [['MXC-INV', /invictus/i], ['MXC-PHA', /phantom/i], ['MXC-SAU', /sauvage/i], ['MXC-POL', /polo\s*blue/i], ['MXC-ADG', /(\ba(cq|q|g)ua\s*di\s*gi[oòó]|\b(di|de)\s+gi[oòó])(?!ia|r)/i], ['MXC-OLY', /olymp[eé]a/i],
   ['MXC-MYW', /my\s*way/i], ['MXC-LVB', /vie\s*est\s*belle/i], ['MXC-212', /212\s*(vip|ros[eé])|\b(el|del|un|uno)\s+212\b/i]];
 const perfumesDe = msgs => { const s = new Set(); for (const m of msgs) for (const [c, rx] of PERF_RX) if (rx.test(m.resumen || '')) s.add(c); return [...s]; };
 const nomPerf = c => (PROD[c] ? PROD[c].n : c).replace(/^MXC /, '');

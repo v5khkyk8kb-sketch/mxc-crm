@@ -548,7 +548,7 @@ function envioPOS(v) {
    (vuelve a aparecer si se le pasa otro precio después). */
 const REC = { diasPrecio: 7, horasCallado: 12, diasSinCompra: 14 };
 const REC_PERF = [[/sauvage/i, 'el Sauvage'], [/polo|blue/i, 'el Polo Blue'], [/my ?way/i, 'el My Way'], [/olymp/i, 'el Olympéa'],
-  [/la vie|vida es bella|belle/i, 'el La Vie Est Belle'], [/invictus/i, 'el Invictus'], [/phantom/i, 'el Phantom'], [/\b212\b/i, 'el 212 VIP Rosé']];
+  [/la vie|vida es bella|belle/i, 'el La Vie Est Belle'], [/invictus/i, 'el Invictus'], [/phantom/i, 'el Phantom'], [/(\ba(cq|q|g)ua\s*di\s*gi[oòó]|\b(di|de)\s+gi[oòó])(?!ia|r)/i, 'el Acqua di Giò'], [/\b212\b/i, 'el 212 VIP Rosé']];
 // solo datos confirmados: promo $790 hasta el 31/1 y $990 desde el 1/2 (Joaquín 22/12), entrega en el día en la zona del cadete si confirma antes de las 13
 // (lunes a sábado), DAC al interior en 1 o 2 días, Nochebuena si pide antes de las 13 del 24/12 (solo zona del cadete). Auditor 21/12.
 const REC_CADETE = /(montevideo|\bmvd\b|costa|pinar|solymar|lagomar|shangril|las piedras|carrasco|pocitos|cord[oó]n|malv[ií]n|buceo|prado|la blanqueada|parque batlle|punta carretas|col[oó]n|sayago|piedras blancas|maro[ñn]as|la teja|tres cruces|parque rod[oó]|aguada|reducto|atahualpa|paso molino|manga|toledo|pando|barros blancos|neptunia|salinas|atl[aá]ntida)/i;
@@ -682,7 +682,7 @@ function recuperarWeb(v) {
 
 // perfumes que el cliente nombró en el chat (últimos 7 días), en el orden en que los nombró, sin repetir
 const PERF_COD = [[/sauvage/i, 'MXC-SAU'], [/polo|blue/i, 'MXC-POL'], [/my ?way/i, 'MXC-MYW'], [/olymp/i, 'MXC-OLY'], [/la vie|vida es bella|belle/i, 'MXC-LVB'],
-  [/invictus/i, 'MXC-INV'], [/phantom/i, 'MXC-PHA'], [/\b212\b|vip ?ros/i, 'MXC-212']];
+  [/invictus/i, 'MXC-INV'], [/phantom/i, 'MXC-PHA'], [/(\ba(cq|q|g)ua\s*di\s*gi[oòó]|\b(di|de)\s+gi[oòó])(?!ia|r)/i, 'MXC-ADG'], [/\b212\b|vip ?ros/i, 'MXC-212']];
 function perfumesDelChat(empId) {
   const desde = Date.now() - 7 * DIA_MS, out = [];
   const l = todosMsgs().filter(m => m.empresa_id === empId && m.resumen && dirEf(m) === 'in' && rtT(m.fecha) >= desde).sort((a, b) => rtT(a.fecha) - rtT(b.fecha));
