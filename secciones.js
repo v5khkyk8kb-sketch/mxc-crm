@@ -1376,7 +1376,7 @@ const ALCANCE_META = { mail: 25, instagram: 15, whatsapp: 10 };
 // barberías que lo vendan para decir "funcionan"). La perfumería no la necesita.
 const WA_RUBRO = {
   'Barbería': { ej: 'Sauvage, Invictus, Polo Blue', por: 'En una barbería pueden funcionar muy bien en el mostrador: el cliente lo prueba mientras espera y se lo lleva. ' },
-  'Regalería': { ej: 'Sauvage, My Way, Polo Blue', por: 'Son un regalo que sale todo el año, y vienen con estuche. ' },
+  'Regalería': { ej: 'Sauvage, My Way, Polo Blue', por: 'Son un regalo que sale todo el año: vienen sellados y con estuche. ' },   // "nuevo, sellado y con estuche" (catalogo/info-negocio.md)
   'Cosmética': { ej: 'My Way, Olympéa, Sauvage', por: 'Son el complemento de lo que ya venden: el que compra maquillaje o skincare se lleva el perfume. ' } };
 const waLocal1 = (rubro = '') => { const r = WA_RUBRO[rubro] || { ej: 'Sauvage, My Way, Polo Blue', por: '' };
   // auditor 22/12: en "Solicitudes" de Instagram solo se ve el arranque: primero lo que vende. Y el margen con el precio de lista ($990),
@@ -1384,7 +1384,7 @@ const waLocal1 = (rubro = '') => { const r = WA_RUBRO[rubro] || { ej: 'Sauvage, 
   const may = PRECIO.mayorista, hoyP = precioUnidad(), lista = PRECIO.lista;
   const margen = hoyP < lista ? 'El precio de lista es ' + pesos(lista) + ' (hoy en promo a ' + pesos(hoyP) + '), así que el margen es de ' + pesos(hoyP - may) + ' a ' + pesos(lista - may) + ' por frasco. '
     : 'Al público se venden a ' + pesos(lista) + ', así que el margen es de ' + pesos(lista - may) + ' por frasco. ';
-  return 'Hola! Perfumes para revender en tu local: Eau de Parfum de 100 ml inspirados en ' + r.ej + ' y más, a ' + pesos(may) + ' cada uno desde ' + PRECIO.mayoristaDesde + ' 😊 ' + r.por + margen + 'Somos MXC Perfumería, de Ciudad de la Costa. ¿Te paso el catálogo?'; };
+  return 'Hola! Perfumes para revender en tu local: Eau de Parfum de 100 ml inspirados en ' + r.ej + ' y más, a ' + pesos(may) + ' cada uno desde ' + PRECIO.mayoristaDesde + ' 😊 ' + r.por + margen + 'Soy Joaquín, de MXC Perfumería, de Ciudad de la Costa. ¿Te paso el catálogo?'; };   // con cara, como el mail aprobado (auditor 22/12)
 const waLocal2 = () => '¿Pudiste verlo? Si querés probar, arrancamos con ' + PRECIO.mayoristaDesde + ' surtidos a ' + pesos(PRECIO.mayorista) + ' cada uno, y elegís vos cuáles. Si no es para tu local, me avisás y no te escribo más 🙌';
 const waLocal3 = () => 'Tenemos 93 opiniones con 5,0 en Google: el que prueba, vuelve 🙌 ¿Te paso el catálogo?';   // sin link (regla de los DM)
 const ALCANCE_NOM = { mail: 'Mail', instagram: 'Instagram', whatsapp: 'WhatsApp' };
