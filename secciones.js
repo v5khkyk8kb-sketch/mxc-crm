@@ -1088,7 +1088,7 @@ async function cargarAds(zona) {
 const MENU = [
   ['Principal', [['hoy', 'home', 'Hoy'], ['claudio', 'sparkles', 'Claudio · para resolver']]],
   ['Mensajes', [['bandeja', 'inbox', 'Bandeja (WA · IG · FB · TikTok)'], ['recuperar', 'star', 'Para recuperar (cotizados sin cerrar)'], ['links', 'cash', 'Links de pago (Mercado Pago)'], ['mails', 'mail', 'Mails']]],   // links: debajo de la Bandeja (16/12, Joaquín)
-  ['CRM', [['contactos', 'users', 'Contactos'], ['prospeccion', 'search', 'Prospección'], ['rendimiento', 'chart', 'Rendimiento'], ['embudo', 'funnel', 'Embudo de ventas'], ['pipeline', 'kanban', 'Pipeline'], ['seguimiento', 'star', 'Seguimiento especial'], ['embajadores', 'heart', 'Embajadores de la marca'],['ventas', 'cash', 'Ventas'], ['stock', 'cart', 'Stock (perfumes y movimientos)'], ['pedidos', 'cart', 'Pedidos web pagados'], ['gastos', 'receipt', 'Gastos'], ['tareas', 'calendar', 'Agenda y tareas']]],   // gastos: sección propia (17/12, Joaquín)
+  ['CRM', [['contactos', 'users', 'Contactos'], ['prospeccion', 'search', 'Alcance (perfumerías y locales)'], ['rendimiento', 'chart', 'Rendimiento'], ['embudo', 'funnel', 'Embudo de ventas'], ['pipeline', 'kanban', 'Pipeline'], ['seguimiento', 'star', 'Seguimiento especial'], ['embajadores', 'heart', 'Embajadores de la marca'],['ventas', 'cash', 'Ventas'], ['stock', 'cart', 'Stock (perfumes y movimientos)'], ['pedidos', 'cart', 'Pedidos web pagados'], ['gastos', 'receipt', 'Gastos'], ['tareas', 'calendar', 'Agenda y tareas']]],   // gastos: sección propia (17/12, Joaquín)
   ['Marketing', [['retargeting', 'clock', 'Retargeting'], ['meta', 'megaphone', 'Meta Ads'], ['instagram', 'instagram', 'Instagram']]],
   ['Sistema', [['sombra', 'sparkles', 'Respuestas en sombra'], ['mas', 'sliders', 'Más y ajustes']]],
   ['Optimización', [['estado', 'funnel', 'Estado del embudo']]]];   // al final de la barra (16/12, Joaquín)
@@ -1222,7 +1222,7 @@ function vProspeccion(app) {
   const ms = todosMsgs(), hace24 = Date.now() - 864e5;
   const ult = canal => ms.filter(m => m.canal === canal && dirEf(m) === 'out' && m.fecha && new Date(m.fecha.replace(' ', 'T')).getTime() > hace24).length;
   const igHoy = ms.filter(m => m.canal === 'instagram' && dirEf(m) === 'out' && m.fecha && m.fecha.slice(0, 10) === hoy()).length, mail24 = ult('mail');
-  app.append(h('h2', {}, 'Prospección'),
+  app.append(h('h2', {}, 'Alcance'), bloqueAlcance(leads),
     h('div', { class: 'kpis' }, kpi(leads.length.toLocaleString('es-UY'), 'prospectos sin contactar'), kpi(cont.length.toLocaleString('es-UY'), 'ya contactados'), kpi(cont.length ? Math.round(resp.length / cont.length * 100) + '%' : '–', 'respondieron (' + resp.length + ')'), kpi(igHoy + ' / ' + TOPE_IG, 'DMs Instagram hoy (tope sano)')),
     h('div', { class: 'banner info' }, ico('bell', 18), h('div', {}, 'Reglas: mail primero (cupo Gmail ' + mail24 + ' / ~' + TOPE_MAIL + ' en 24 h), Instagram con tope de ' + TOPE_IG + ' DMs por día, y WhatsApp frío solo como último recurso (te bloquearon el número por esto). Nada se manda solo: abrís la ficha y enviás vos.')));
   // embudo
@@ -1357,3 +1357,51 @@ Object.assign(VISTAS, { retargeting: vRetargeting });
 function actualizarTitulo() { try { const n = hilos().filter(x => x.ultDir === 'in' && atendible(x.e)).length; document.title = (n ? '(' + n + ') ' : '') + 'MXC CRM';
   // el número también en el ícono de la app del celular (iPhone con la app en la pantalla de inicio y avisos permitidos; si no se puede, no pasa nada)
   if ('setAppBadge' in navigator) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); } catch (e) {} }
+
+
+/* Alcance de hoy (22/12, Joaquín: "una sección… que sea alcance… contactar perfumerías… 50 por día"). Eligió: perfumerías; 25 mails,
+   15 Instagram y 10 WhatsApp por día; WhatsApp lo manda Bruno desde el WhatsApp Business del celu (el CRM no puede escribirle a quien
+   nunca escribió). Cuenta los primeros mensajes de hoy a locales del embudo de revendedores y arma la cola de lo que falta en cada canal. */
+const ALCANCE_META = { mail: 25, instagram: 15, whatsapp: 10 };
+const ALCANCE_NOM = { mail: 'Mail', instagram: 'Instagram', whatsapp: 'WhatsApp' };
+function alcanceHoy() {
+  const n = { mail: 0, instagram: 0, whatsapp: 0 }, vistos = new Set();
+  for (const m of todosMsgs()) {
+    if (!m.fecha || String(m.fecha).slice(0, 10) !== hoy() || dirEf(m) !== 'out' || !(m.canal in n)) continue;
+    const e = POR_ID.get(m.empresa_id); if (!e || e.cliente || !esRevendedor(e)) continue;
+    const k = m.canal + ':' + e.id; if (vistos.has(k)) continue; vistos.add(k); n[m.canal]++;
+  }
+  return n;
+}
+function bloqueAlcance(leads) {
+  const hecho = alcanceHoy(), meta = ALCANCE_META, tot = Object.values(meta).reduce((a, x) => a + x, 0), van = Object.values(hecho).reduce((a, x) => a + x, 0);
+  const barra = c => { const p = Math.min(100, Math.round(hecho[c] / meta[c] * 100));
+    return h('div', { class: 'alc-barra' }, h('div', { class: 'row' }, h('b', { class: 'sp' }, ALCANCE_NOM[c]), h('small', {}, hecho[c] + ' / ' + meta[c])),
+      h('div', { class: 'alc-pista' }, h('div', { class: 'alc-lleno' + (p >= 100 ? ' ok' : ''), style: 'width:' + p + '%' }))); };
+  const caja = h('section', { class: 'card alcance', 'aria-label': 'Alcance de hoy' },
+    h('div', { class: 'row' }, h('h3', { class: 'sp' }, 'Hoy: ' + van + ' de ' + tot), van >= tot ? h('span', { class: 'chip ok' }, '✓ Meta cumplida') : null),
+    ...Object.keys(meta).map(barra));
+  if (!leads.length) caja.append(h('small', { class: 'directo' }, 'Todavía no hay perfumerías cargadas para contactar. Importalas abajo (Importar prospectos nuevos).'));
+  // WhatsApp: el CRM arma el mensaje; se manda desde el celu y se marca acá
+  const falta = Math.max(0, meta.whatsapp - hecho.whatsapp);
+  const deWA = leads.filter(e => !bloqueada(e) && e.telefono && e.telefono_tipo === 'movil' && !e.sin_whatsapp && TXT_RUBRO[e.rubro] && TXT_RUBRO[e.rubro].ig)
+    .sort((a, b) => ({ A: 0, B: 1, C: 2 }[a.prioridad] ?? 3) - ({ A: 0, B: 1, C: 2 }[b.prioridad] ?? 3)).slice(0, falta);
+  if (deWA.length) {
+    caja.append(h('h4', {}, 'WhatsApp de hoy (' + deWA.length + '): mandalos desde el WhatsApp Business del celu'));
+    deWA.forEach(e => {
+      const texto = TXT_RUBRO[e.rubro].ig(nomCorto(e)), cel = typeof celularUY === 'function' ? celularUY(e.telefono) : e.telefono;
+      caja.append(h('div', { class: 'alc-wa' },
+        h('div', { class: 'row' }, h('a', { class: 'sp', href: '#/empresa/' + e.id }, h('b', {}, e.nombre), h('small', {}, [lugar(e), cel].filter(Boolean).join(' · ')))),
+        h('div', { class: 'pw-msg' }, texto),
+        h('div', { class: 'row rec-acc' },
+          h('button', { type: 'button', onclick: () => copiarTexto(texto, 'Mensaje copiado') }, ico('link', 16), ' Copiar mensaje'),
+          h('button', { type: 'button', onclick: () => copiarTexto(cel, 'Celular copiado: ' + cel) }, ico('phone', 16), ' Copiar celular'),
+          h('button', { type: 'button', class: 'ok', onclick: () => {
+            nota(e.id, 'whatsapp', 'out', 'Mandado: ' + texto);
+            const ahoraE = POR_ID.get(e.id); if (ahoraE && antesDe(ahoraE.etapa, 'Contactado')) moverEtapa(ahoraE, 'Contactado');
+            toast('Anotado: ' + e.nombre); ruta();
+          } }, ico('check', 16), ' Ya lo mandé'))));
+    });
+  }
+  return caja;
+}
