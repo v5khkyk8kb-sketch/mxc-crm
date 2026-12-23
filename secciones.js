@@ -291,9 +291,12 @@ function colaContactados() {
 function borradorContacto(x) {
   const t = TXT_RUBRO[x.e.rubro] || TXT_LOCAL;
   if (x.canal === 'mail') return t.segMail();   // seguimiento aprobado del día 4 (ventas/mails-prospeccion.md)
+  // auditor 22/12: el precio por mayor ya va en el primer mensaje (22/12): el toque 1 propone arrancar chico y el toque 2 da la prueba
+  // social (93 opiniones). Empresas siguen con el texto de antes.
+  if (t === TXT_LOCAL) return x.toque === 1 ? waLocal2() : waLocal3();
   return x.toque === 1
-    ? 'Hola! Cómo va? Les escribí hace unos días por los perfumes por mayor, les interesaría que les pase info?'   // propuesto (no hay texto aprobado de seguimiento por Instagram)
-    : 'Por mayor salen ' + pesos(PRECIO.mayorista) + ' cada uno desde ' + PRECIO.mayoristaDesde + ', mezclando las fragancias que quieras 📦 Para revender o para regalos?';   // /mayor (aprobada)
+    ? 'Hola! Cómo va? Les escribí hace unos días por los perfumes por mayor, les interesaría que les pase info?'
+    : 'Por mayor salen ' + pesos(PRECIO.mayorista) + ' cada uno desde ' + PRECIO.mayoristaDesde + ', mezclando las fragancias que quieras 📦 Para revender o para regalos?';
 }
 function registrarEnvio(e, canal, texto, key) {
   if (bloqueada(e)) return toast('Está en No contactar');
@@ -1238,11 +1241,12 @@ function vProspeccion(app) {
   const selC = h('select', { 'aria-label': 'Canal', onchange: ev => { prospCanal = ev.target.value; ruta(); } }, [['todos', 'Mail e Instagram'], ['mail', 'Mail'], ['instagram', 'Instagram'], ['whatsapp', 'WhatsApp (riesgo)']].map(([k, n]) => h('option', { value: k, selected: k === prospCanal }, n)));
   const P = { A: 0, B: 1, C: 2 };
   const ORD = { mail: 0, instagram: 1, whatsapp: 2 };
-  const cola = leads.filter(e => (!prospRubro || e.rubro === prospRubro) && canalFrio(e) && (prospCanal === 'todos' ? canalFrio(e) !== 'whatsapp' : canalFrio(e) === prospCanal))
+  // auditor 22/12: las C (cadenas grandes y tiendas solo online) no se contactan por ningún canal: venden originales o no deciden ahí
+  const cola = leads.filter(e => e.prioridad !== 'C' && (!prospRubro || e.rubro === prospRubro) && canalFrio(e) && (prospCanal === 'todos' ? canalFrio(e) !== 'whatsapp' : canalFrio(e) === prospCanal))
     .sort((a, b) => (P[a.prioridad] ?? 3) - (P[b.prioridad] ?? 3) || ORD[canalFrio(a)] - ORD[canalFrio(b)] || (a.nombre || '').localeCompare(b.nombre || '')).slice(0, 20);
   app.append(h('h3', {}, 'Cola de hoy (20)'), h('div', { class: 'row' }, selR, selC));
   // mails en tanda: los de la cola que van por mail y tienen texto de su rubro, sin pasar el cupo diario
-  const P2 = { A: 0, B: 1, C: 2 }, deMail = leads.filter(e => (!prospRubro || e.rubro === prospRubro) && canalFrio(e) === 'mail' && TXT_RUBRO[e.rubro] && !bloqueada(e)).sort((a, b) => (P2[a.prioridad] ?? 3) - (P2[b.prioridad] ?? 3)), cupo = Math.max(0, TOPE_MAIL - mail24);
+  const P2 = { A: 0, B: 1, C: 2 }, deMail = leads.filter(e => e.prioridad !== 'C' && (!prospRubro || e.rubro === prospRubro) && canalFrio(e) === 'mail' && TXT_RUBRO[e.rubro] && !bloqueada(e)).sort((a, b) => (P2[a.prioridad] ?? 3) - (P2[b.prioridad] ?? 3)), cupo = Math.max(0, TOPE_MAIL - mail24);
   if (db && deMail.length && CFG.mlUrl) {
     const n = Math.min(deMail.length, cupo);
     app.append(h('div', { class: 'card tanda' }, h('div', { class: 'row' }, h('div', { class: 'sp' }, h('b', {}, n ? 'Mandar el mail de presentación a ' + n + (n === 1 ? ' prospecto' : ' prospectos') : 'Cupo de mails de hoy lleno'),
@@ -1375,8 +1379,14 @@ const WA_RUBRO = {
   'Regalería': { ej: 'Sauvage, My Way, Polo Blue', por: 'Son un regalo que sale todo el año, y vienen con estuche. ' },
   'Cosmética': { ej: 'My Way, Olympéa, Sauvage', por: 'Son el complemento de lo que ya venden: el que compra maquillaje o skincare se lleva el perfume. ' } };
 const waLocal1 = (rubro = '') => { const r = WA_RUBRO[rubro] || { ej: 'Sauvage, My Way, Polo Blue', por: '' };
-  return 'Hola! ¿Cómo andan? Soy de MXC Perfumería, de Ciudad de la Costa 😊 Hacemos perfumes Eau de Parfum de 100 ml inspirados en los más pedidos (' + r.ej + '…). ' + r.por + 'Por mayor salen ' + pesos(PRECIO.mayorista) + ' cada uno desde ' + PRECIO.mayoristaDesde + ', y al público se venden a ' + pesos(precioUnidad()) + '. ¿Les paso el catálogo?'; };
-const waLocal2 = () => '¿Pudieron verlo? Si quieren probar, arrancamos con ' + PRECIO.mayoristaDesde + ' surtidos a ' + pesos(PRECIO.mayorista) + ' cada uno, y elegís vos cuáles. Si no es para ustedes, me avisan y no les escribo más 🙌';
+  // auditor 22/12: en "Solicitudes" de Instagram solo se ve el arranque: primero lo que vende. Y el margen con el precio de lista ($990),
+  // no con el de promo (con $790 el local ve que MXC le gana en su propia web).
+  const may = PRECIO.mayorista, hoyP = precioUnidad(), lista = PRECIO.lista;
+  const margen = hoyP < lista ? 'El precio de lista es ' + pesos(lista) + ' (hoy en promo a ' + pesos(hoyP) + '), así que el margen es de ' + pesos(hoyP - may) + ' a ' + pesos(lista - may) + ' por frasco. '
+    : 'Al público se venden a ' + pesos(lista) + ', así que el margen es de ' + pesos(lista - may) + ' por frasco. ';
+  return 'Hola! Perfumes para revender en tu local: Eau de Parfum de 100 ml inspirados en ' + r.ej + ' y más, a ' + pesos(may) + ' cada uno desde ' + PRECIO.mayoristaDesde + ' 😊 ' + r.por + margen + 'Somos MXC Perfumería, de Ciudad de la Costa. ¿Te paso el catálogo?'; };
+const waLocal2 = () => '¿Pudiste verlo? Si querés probar, arrancamos con ' + PRECIO.mayoristaDesde + ' surtidos a ' + pesos(PRECIO.mayorista) + ' cada uno, y elegís vos cuáles. Si no es para tu local, me avisás y no te escribo más 🙌';
+const waLocal3 = () => 'Tenemos 93 opiniones con 5,0 en Google: el que prueba, vuelve 🙌 ¿Te paso el catálogo?';   // sin link (regla de los DM)
 const ALCANCE_NOM = { mail: 'Mail', instagram: 'Instagram', whatsapp: 'WhatsApp' };
 function alcanceHoy() {
   const n = { mail: 0, instagram: 0, whatsapp: 0 }, vistos = new Set();
