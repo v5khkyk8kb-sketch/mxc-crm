@@ -1363,6 +1363,10 @@ function actualizarTitulo() { try { const n = hilos().filter(x => x.ultDir === '
    15 Instagram y 10 WhatsApp por día; WhatsApp lo manda Bruno desde el WhatsApp Business del celu (el CRM no puede escribirle a quien
    nunca escribió). Cuenta los primeros mensajes de hoy a locales del embudo de revendedores y arma la cola de lo que falta en cada canal. */
 const ALCANCE_META = { mail: 25, instagram: 15, whatsapp: 10 };
+// auditor 22/12: a un revendedor lo que le importa es el margen, y hay que decir que son inspiraciones (Ley 17.250). Precios del CRM:
+// por mayor $550 desde 8 (PRECIO) y al público el precio de hoy ($790 en promo hasta el 31/1, $990 desde el 1/2, solo).
+const waLocal1 = () => 'Hola! ¿Cómo andan? Soy de MXC Perfumería, de Ciudad de la Costa 😊 Hacemos perfumes Eau de Parfum de 100 ml inspirados en los más pedidos (Sauvage, My Way, Polo Blue…). Por mayor salen ' + pesos(PRECIO.mayorista) + ' cada uno desde ' + PRECIO.mayoristaDesde + ', y al público se venden a ' + pesos(precioUnidad()) + '. ¿Les paso el catálogo?';
+const waLocal2 = () => '¿Pudieron verlo? Si quieren probar, arrancamos con ' + PRECIO.mayoristaDesde + ' surtidos a ' + pesos(PRECIO.mayorista) + ' cada uno, y elegís vos cuáles. Si no es para ustedes, me avisan y no les escribo más 🙌';
 const ALCANCE_NOM = { mail: 'Mail', instagram: 'Instagram', whatsapp: 'WhatsApp' };
 function alcanceHoy() {
   const n = { mail: 0, instagram: 0, whatsapp: 0 }, vistos = new Set();
@@ -1384,12 +1388,14 @@ function bloqueAlcance(leads) {
   if (!leads.length) caja.append(h('small', { class: 'directo' }, 'Todavía no hay perfumerías cargadas para contactar. Importalas abajo (Importar prospectos nuevos).'));
   // WhatsApp: el CRM arma el mensaje; se manda desde el celu y se marca acá
   const falta = Math.max(0, meta.whatsapp - hecho.whatsapp);
-  const deWA = leads.filter(e => !bloqueada(e) && e.telefono && e.telefono_tipo === 'movil' && !e.sin_whatsapp && TXT_RUBRO[e.rubro] && TXT_RUBRO[e.rubro].ig)
+  // auditor 22/12: por WhatsApp solo A y B (locales independientes). Las C (cadenas, tiendas online) contestan empleados y lo marcan como spam:
+  // cada reporte baja la calidad del número de ventas.
+  const deWA = leads.filter(e => !bloqueada(e) && e.telefono && e.telefono_tipo === 'movil' && !e.sin_whatsapp && TXT_RUBRO[e.rubro] && ['A', 'B'].includes(e.prioridad))
     .sort((a, b) => ({ A: 0, B: 1, C: 2 }[a.prioridad] ?? 3) - ({ A: 0, B: 1, C: 2 }[b.prioridad] ?? 3)).slice(0, falta);
   if (deWA.length) {
     caja.append(h('h4', {}, 'WhatsApp de hoy (' + deWA.length + '): mandalos desde el WhatsApp Business del celu'));
     deWA.forEach(e => {
-      const texto = TXT_RUBRO[e.rubro].ig(nomCorto(e)), cel = typeof celularUY === 'function' ? celularUY(e.telefono) : e.telefono;
+      const texto = waLocal1(), cel = typeof celularUY === 'function' ? celularUY(e.telefono) : e.telefono;
       caja.append(h('div', { class: 'alc-wa' },
         h('div', { class: 'row' }, h('a', { class: 'sp', href: '#/empresa/' + e.id }, h('b', {}, e.nombre), h('small', {}, [lugar(e), cel].filter(Boolean).join(' · ')))),
         h('div', { class: 'pw-msg' }, texto),
@@ -1401,6 +1407,27 @@ function bloqueAlcance(leads) {
             const ahoraE = POR_ID.get(e.id); if (ahoraE && antesDe(ahoraE.etapa, 'Contactado')) moverEtapa(ahoraE, 'Contactado');
             toast('Anotado: ' + e.nombre); ruta();
           } }, ico('check', 16), ' Ya lo mandé'))));
+    });
+  }
+  // segundo WhatsApp (auditor 22/12): a los 4 días del primero, si no contestó. Uno solo; después, no se le escribe más por WhatsApp.
+  const seg = [...POR_ID.values()].filter(e => !e.cliente && !bloqueada(e) && e.etapa === 'Contactado' && esRevendedor(e)).map(e => {
+    const ms = todosMsgs().filter(m => m.empresa_id === e.id && m.canal === 'whatsapp');
+    const env = ms.filter(m => dirEf(m) === 'out' && /^Mandado:/.test(m.resumen || '')).sort((a, b) => rtT(a.fecha) - rtT(b.fecha));
+    if (!env.length || env.length > 1 || ms.some(m => dirEf(m) === 'in')) return null;
+    const dias = Math.floor((Date.now() - rtT(env[0].fecha)) / DIA_MS);
+    return dias >= 4 ? { e, dias } : null;
+  }).filter(Boolean).slice(0, 10);
+  if (seg.length) {
+    caja.append(h('h4', {}, 'Segundo WhatsApp (' + seg.length + '): no contestaron el primero'));
+    seg.forEach(({ e, dias }) => {
+      const texto = waLocal2(), cel = typeof celularUY === 'function' ? celularUY(e.telefono) : e.telefono;
+      caja.append(h('div', { class: 'alc-wa' },
+        h('div', { class: 'row' }, h('a', { class: 'sp', href: '#/empresa/' + e.id }, h('b', {}, e.nombre), h('small', {}, [lugar(e), cel, 'hace ' + dias + ' días'].filter(Boolean).join(' · ')))),
+        h('div', { class: 'pw-msg' }, texto),
+        h('div', { class: 'row rec-acc' },
+          h('button', { type: 'button', onclick: () => copiarTexto(texto, 'Mensaje copiado') }, ico('link', 16), ' Copiar mensaje'),
+          h('button', { type: 'button', onclick: () => copiarTexto(cel, 'Celular copiado: ' + cel) }, ico('phone', 16), ' Copiar celular'),
+          h('button', { type: 'button', class: 'ok', onclick: () => { nota(e.id, 'whatsapp', 'out', 'Mandado: ' + texto); toast('Anotado: ' + e.nombre); ruta(); } }, ico('check', 16), ' Ya lo mandé'))));
     });
   }
   return caja;
