@@ -1365,7 +1365,14 @@ function actualizarTitulo() { try { const n = hilos().filter(x => x.ultDir === '
 const ALCANCE_META = { mail: 25, instagram: 15, whatsapp: 10 };
 // auditor 22/12: a un revendedor lo que le importa es el margen, y hay que decir que son inspiraciones (Ley 17.250). Precios del CRM:
 // por mayor $550 desde 8 (PRECIO) y al público el precio de hoy ($790 en promo hasta el 31/1, $990 desde el 1/2, solo).
-const waLocal1 = () => 'Hola! ¿Cómo andan? Soy de MXC Perfumería, de Ciudad de la Costa 😊 Hacemos perfumes Eau de Parfum de 100 ml inspirados en los más pedidos (Sauvage, My Way, Polo Blue…). Por mayor salen ' + pesos(PRECIO.mayorista) + ' cada uno desde ' + PRECIO.mayoristaDesde + ', y al público se venden a ' + pesos(precioUnidad()) + '. ¿Les paso el catálogo?';
+// auditor 22/12: a un local que no vende perfumes hay que decirle por qué le encaja. Una frase por rubro ("pueden": no hay todavía
+// barberías que lo vendan para decir "funcionan"). La perfumería no la necesita.
+const WA_RUBRO = {
+  'Barbería': { ej: 'Sauvage, Invictus, Polo Blue', por: 'En una barbería pueden funcionar muy bien en el mostrador: el cliente lo prueba mientras espera y se lo lleva. ' },
+  'Regalería': { ej: 'Sauvage, My Way, Polo Blue', por: 'Son un regalo que sale todo el año, y vienen con estuche. ' },
+  'Cosmética': { ej: 'My Way, Olympéa, Sauvage', por: 'Son el complemento de lo que ya venden: el que compra maquillaje o skincare se lleva el perfume. ' } };
+const waLocal1 = (rubro = '') => { const r = WA_RUBRO[rubro] || { ej: 'Sauvage, My Way, Polo Blue', por: '' };
+  return 'Hola! ¿Cómo andan? Soy de MXC Perfumería, de Ciudad de la Costa 😊 Hacemos perfumes Eau de Parfum de 100 ml inspirados en los más pedidos (' + r.ej + '…). ' + r.por + 'Por mayor salen ' + pesos(PRECIO.mayorista) + ' cada uno desde ' + PRECIO.mayoristaDesde + ', y al público se venden a ' + pesos(precioUnidad()) + '. ¿Les paso el catálogo?'; };
 const waLocal2 = () => '¿Pudieron verlo? Si quieren probar, arrancamos con ' + PRECIO.mayoristaDesde + ' surtidos a ' + pesos(PRECIO.mayorista) + ' cada uno, y elegís vos cuáles. Si no es para ustedes, me avisan y no les escribo más 🙌';
 const ALCANCE_NOM = { mail: 'Mail', instagram: 'Instagram', whatsapp: 'WhatsApp' };
 function alcanceHoy() {
@@ -1390,12 +1397,15 @@ function bloqueAlcance(leads) {
   const falta = Math.max(0, meta.whatsapp - hecho.whatsapp);
   // auditor 22/12: por WhatsApp solo A y B (locales independientes). Las C (cadenas, tiendas online) contestan empleados y lo marcan como spam:
   // cada reporte baja la calidad del número de ventas.
-  const deWA = leads.filter(e => !bloqueada(e) && e.telefono && e.telefono_tipo === 'movil' && !e.sin_whatsapp && TXT_RUBRO[e.rubro] && ['A', 'B'].includes(e.prioridad))
-    .sort((a, b) => ({ A: 0, B: 1, C: 2 }[a.prioridad] ?? 3) - ({ A: 0, B: 1, C: 2 }[b.prioridad] ?? 3)).slice(0, falta);
+  // auditor 22/12: casi todos quedaron A, así que dentro de A/B van primero los que parecen local a la calle (dirección con número y
+  // link de Google Maps). Sin dirección (puede ser un celular personal) no van por WhatsApp: quedan para Instagram o mail.
+  const aLaCalle = e => (e.google_maps ? 2 : 0) + (/\d/.test(e.direccion || '') ? 1 : 0);
+  const deWA = leads.filter(e => !bloqueada(e) && e.telefono && e.telefono_tipo === 'movil' && !e.sin_whatsapp && TXT_RUBRO[e.rubro] && ['A', 'B'].includes(e.prioridad) && String(e.direccion || '').trim().length >= 5)
+    .sort((a, b) => (({ A: 0, B: 1 }[a.prioridad] ?? 3) - ({ A: 0, B: 1 }[b.prioridad] ?? 3)) || (aLaCalle(b) - aLaCalle(a))).slice(0, falta);
   if (deWA.length) {
     caja.append(h('h4', {}, 'WhatsApp de hoy (' + deWA.length + '): mandalos desde el WhatsApp Business del celu'));
     deWA.forEach(e => {
-      const texto = waLocal1(), cel = typeof celularUY === 'function' ? celularUY(e.telefono) : e.telefono;
+      const texto = waLocal1(e.rubro), cel = typeof celularUY === 'function' ? celularUY(e.telefono) : e.telefono;
       caja.append(h('div', { class: 'alc-wa' },
         h('div', { class: 'row' }, h('a', { class: 'sp', href: '#/empresa/' + e.id }, h('b', {}, e.nombre), h('small', {}, [lugar(e), cel].filter(Boolean).join(' · ')))),
         h('div', { class: 'pw-msg' }, texto),
