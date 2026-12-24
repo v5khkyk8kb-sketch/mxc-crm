@@ -1231,7 +1231,7 @@ function vProspeccion(app) {
   const igHoy = ms.filter(m => m.canal === 'instagram' && dirEf(m) === 'out' && m.fecha && m.fecha.slice(0, 10) === hoy()).length, mail24 = ult('mail');
   app.append(h('h2', {}, 'Alcance'), bloqueAlcance(leads),
     h('div', { class: 'kpis' }, kpi(leads.length.toLocaleString('es-UY'), 'prospectos sin contactar'), kpi(cont.length.toLocaleString('es-UY'), 'ya contactados'), kpi(cont.length ? Math.round(resp.length / cont.length * 100) + '%' : '–', 'respondieron (' + resp.length + ')'), kpi(igHoy + ' / ' + TOPE_IG, 'DMs Instagram hoy (tope sano)')),
-    h('div', { class: 'banner info' }, ico('bell', 18), h('div', {}, 'Reglas: mail primero (cupo Gmail ' + mail24 + ' / ~' + TOPE_MAIL + ' en 24 h), Instagram con tope de ' + TOPE_IG + ' DMs por día, y WhatsApp frío solo como último recurso (te bloquearon el número por esto). Nada se manda solo: abrís la ficha y enviás vos.')));
+    h('div', { class: 'banner info' }, ico('bell', 18), h('div', {}, 'Reglas: mail primero (cupo Gmail ' + mail24 + ' / ~' + TOPE_MAIL + ' en 24 h), Instagram con tope de ' + TOPE_IG + ' DMs por día, y WhatsApp frío solo como último recurso (te bloquearon el número por esto). Con la tanda de arriba los mails salen solos después de que confirmás; Instagram y WhatsApp los mandás vos.')));
   // embudo
   const cuenta = ETAPAS.map(et => [et, base.filter(e => e.etapa === et).length]), maxE = Math.max(1, ...cuenta.map(c => c[1]));
   app.append(h('div', { class: 'row' }, h('h3', { class: 'sp' }, 'Embudo'), h('a', { href: '#/embudo' }, 'Ver embudo completo')), h('div', { class: 'card' }, cuenta.map(([et, n]) => h('div', { class: 'barra emb' }, h('small', {}, et), h('div', { class: 'tira' }, h('i', { style: 'width:' + Math.round(n / maxE * 100) + '%' })), h('small', {}, n.toLocaleString('es-UY'))))));
@@ -1246,14 +1246,6 @@ function vProspeccion(app) {
   const cola = leads.filter(e => e.prioridad !== 'C' && (!prospRubro || e.rubro === prospRubro) && canalFrio(e) && (prospCanal === 'todos' ? canalFrio(e) !== 'whatsapp' : canalFrio(e) === prospCanal))
     .sort((a, b) => (P[a.prioridad] ?? 3) - (P[b.prioridad] ?? 3) || ORD[canalFrio(a)] - ORD[canalFrio(b)] || (a.nombre || '').localeCompare(b.nombre || '')).slice(0, 20);
   app.append(h('h3', {}, 'Cola de hoy (20)'), h('div', { class: 'row' }, selR, selC));
-  // mails en tanda: los de la cola que van por mail y tienen texto de su rubro, sin pasar el cupo diario
-  const P2 = { A: 0, B: 1, C: 2 }, deMail = leads.filter(e => e.prioridad !== 'C' && (!prospRubro || e.rubro === prospRubro) && canalFrio(e) === 'mail' && TXT_RUBRO[e.rubro] && !bloqueada(e)).sort((a, b) => (P2[a.prioridad] ?? 3) - (P2[b.prioridad] ?? 3)), cupo = Math.max(0, TOPE_MAIL - mail24);
-  if (db && deMail.length && CFG.mlUrl) {
-    const n = Math.min(deMail.length, cupo);
-    app.append(h('div', { class: 'card tanda' }, h('div', { class: 'row' }, h('div', { class: 'sp' }, h('b', {}, n ? 'Mandar el mail de presentación a ' + n + (n === 1 ? ' prospecto' : ' prospectos') : 'Cupo de mails de hoy lleno'),
-      h('small', {}, n ? 'Prospectos con mail y texto aprobado para su tipo (' + deMail.length + ' en total). Cada uno recibe el texto de su rubro, con su nombre. Salen de a uno (cada 4 segundos) y pasan a Contactado. Quedan ' + cupo + ' de ' + TOPE_MAIL + ' en el cupo de 24 h.' : 'Ya salieron ' + mail24 + ' mails en 24 h (tope ' + TOPE_MAIL + '). Mañana se libera.')),
-      n ? h('button', { class: 'enviar', type: 'button', onclick: ev => mailsEnTanda(deMail.slice(0, n), ev.currentTarget) }, 'Revisar y mandar') : null)));
-  }
   if (!cola.length) app.append(vacio('No hay prospectos con ese filtro y un canal para contactarlos.', 'search'));
   cola.forEach(e => { const c = canalFrio(e);
     app.append(h('div', { class: 'card' },
@@ -1398,6 +1390,89 @@ function alcanceHoy() {
   }
   return n;
 }
+/* Tanda de hoy (24/12, Joaquín: "quiero el botón que automáticamente hace x contactos por mail, y x por whatsapp y x por instagram").
+   Se elige cuántos por canal y se arranca con un botón. Mail: sale solo (mailsEnTanda, con confirmación). Instagram y WhatsApp: Meta no deja
+   que la API le escriba primero a quien nunca escribió, así que pasan de a uno; se mandan desde el celu.
+   Los topes son los que aprobó Joaquín (ALCANCE_META) y se descuenta lo que ya salió hoy. Nadie recibe por dos canales. */
+let TANDA_COLA = null;   // { cola: [{ id, canal }], i }: sigue viva si se redibuja la pantalla
+const alcCel = e => typeof celularUY === 'function' ? celularUY(e.telefono) : e.telefono;
+function candidatosTanda(leads, cant) {
+  const P = { A: 0, B: 1 }, usados = new Set();
+  // auditor 22/12: solo A y B (las C, cadenas y tiendas online, no). Primero los que parecen local a la calle; sin dirección no van por WhatsApp
+  const aLaCalle = e => (e.google_maps ? 2 : 0) + (/\d/.test(e.direccion || '') ? 1 : 0);
+  const base = leads.filter(e => !bloqueada(e) && !contactado(e) && TXT_RUBRO[e.rubro] && ['A', 'B'].includes(e.prioridad))
+    .sort((a, b) => P[a.prioridad] - P[b.prioridad] || aLaCalle(b) - aLaCalle(a) || (a.nombre || '').localeCompare(b.nombre || ''));
+  const sirve = {
+    mail: e => e.email && !e.mail_invalido,
+    whatsapp: e => TXT_RUBRO[e.rubro] === TXT_LOCAL && e.telefono && e.telefono_tipo === 'movil' && !e.sin_whatsapp && String(e.direccion || '').trim().length >= 5,
+    instagram: e => TXT_RUBRO[e.rubro] === TXT_LOCAL && e.instagram };
+  const out = {}, hay = {};
+  for (const c of ['mail', 'whatsapp', 'instagram']) {
+    hay[c] = base.filter(sirve[c]).length;
+    // primero los que solo se pueden contactar por este canal, para no gastarle a otro canal el único que tiene
+    const otros = e => Object.keys(sirve).filter(k => k !== c && sirve[k](e)).length;
+    out[c] = base.filter(e => !usados.has(e.id) && sirve[c](e)).sort((a, b) => c === 'whatsapp' ? otros(a) - otros(b) : 0).slice(0, cant[c]);
+    out[c].forEach(e => usados.add(e.id));
+  }
+  return { ...out, hay };
+}
+function bloqueTanda(leads, hecho) {
+  const zona = h('div', { class: 'tanda-hoy' }), mail24 = todosMsgs().filter(m => m.canal === 'mail' && dirEf(m) === 'out' && m.fecha && rtT(m.fecha) > Date.now() - 864e5).length;
+  const tope = { mail: Math.max(0, Math.min(ALCANCE_META.mail - hecho.mail, TOPE_MAIL - mail24)), instagram: Math.max(0, ALCANCE_META.instagram - hecho.instagram), whatsapp: Math.max(0, ALCANCE_META.whatsapp - hecho.whatsapp) };
+  let guard = {}; try { guard = JSON.parse(localStorage.getItem('mxc-tanda') || '{}') || {}; } catch (_) {}
+  const cant = {}; for (const c in tope) cant[c] = Math.min(tope[c], Number.isInteger(guard[c]) && guard[c] >= 0 ? guard[c] : ALCANCE_META[c]);
+  const elegir = () => {
+    const boton = h('button', { type: 'button', class: 'enviar tanda-ir' }), aviso = h('small', { class: 'directo' });
+    const pinta = () => {
+      const r = candidatosTanda(leads, cant), n = r.mail.length + r.instagram.length + r.whatsapp.length;
+      boton.textContent = n ? 'Arrancar: ' + n + (n === 1 ? ' contacto' : ' contactos') : 'Nada para mandar'; boton.disabled = !n;
+      const corto = Object.keys(tope).filter(c => r[c].length < cant[c]).map(c => ALCANCE_NOM[c] + ': hay ' + r[c].length);
+      aviso.textContent = corto.length ? 'No alcanzan los negocios cargados. ' + corto.join(' · ') : '';
+    };
+    const filas = ['mail', 'instagram', 'whatsapp'].map(c => {
+      const num = h('b', { 'aria-live': 'polite' }, String(cant[c]));
+      const mover = d => { cant[c] = Math.max(0, Math.min(tope[c], cant[c] + d)); num.textContent = String(cant[c]);
+        try { localStorage.setItem('mxc-tanda', JSON.stringify(cant)); } catch (_) {} pinta(); };
+      return h('div', { class: 'vr-perf-fila' }, h('span', { class: 'sp' }, h('b', {}, ALCANCE_NOM[c]), h('small', {}, c === 'mail' ? 'sale solo' : 'lo mandás vos, de a uno')),
+        h('button', { type: 'button', class: 'sec', 'aria-label': 'Menos por ' + ALCANCE_NOM[c], onclick: () => mover(-1) }, '−'), num,
+        h('button', { type: 'button', 'aria-label': 'Más por ' + ALCANCE_NOM[c], onclick: () => mover(1) }, '+'));
+    });
+    boton.addEventListener('click', () => {
+      const r = candidatosTanda(leads, cant), cola = [...r.instagram.map(e => ({ id: e.id, canal: 'instagram' })), ...r.whatsapp.map(e => ({ id: e.id, canal: 'whatsapp' }))];
+      if (r.mail.length && !(db && CFG.mlUrl)) return toast('Los mails necesitan la base conectada');
+      const zMail = h('div', { class: 'card tanda-mail' }), bMail = h('button', { type: 'button', hidden: true }); zMail.append(h('b', {}, 'Mails'), bMail);
+      TANDA_COLA = cola.length ? { cola, i: 0 } : null;
+      const zCola = h('div'); zona.replaceChildren(...[r.mail.length ? zMail : null, zCola].filter(Boolean));
+      if (TANDA_COLA) paso(zCola); else if (!r.mail.length) elegir();
+      if (r.mail.length) mailsEnTanda(r.mail, bMail).then(() => { if (zMail.isConnected && !zMail.querySelector('[role=status]')) { zMail.remove(); if (!TANDA_COLA) elegir(); } });
+    });
+    pinta();
+    zona.replaceChildren(h('h4', {}, 'Tanda de hoy'), h('div', { class: 'vr-perf' }, filas), aviso, boton);
+  };
+  // de a uno: usuario o celular, mensaje, y al siguiente
+  const paso = z => {
+    const T = TANDA_COLA; while (T && T.i < T.cola.length) { const x = POR_ID.get(T.cola[T.i].id); if (x && !bloqueada(x) && !contactado(x)) break; T.i++; }
+    if (!T || T.i >= T.cola.length) { TANDA_COLA = null; z.replaceChildren(h('div', { class: 'card' }, h('b', {}, '✓ Terminaste Instagram y WhatsApp')), h('button', { type: 'button', class: 'sec', onclick: () => ruta(), hidden: !!TANDA_ACTIVA }, 'Volver')); return; }
+    const { id, canal } = T.cola[T.i], e = POR_ID.get(id), texto = waLocal1(e.rubro), dato = canal === 'instagram' ? '@' + String(e.instagram).replace(/^@/, '') : alcCel(e);
+    const avanzar = () => { T.i++; paso(z); };
+    z.replaceChildren(h('div', { class: 'alc-wa' },
+      h('div', { class: 'row' }, h('b', { class: 'sp' }, ALCANCE_NOM[canal] + ' · ' + (T.i + 1) + ' de ' + T.cola.length), h('button', { type: 'button', class: 'sec', onclick: () => { TANDA_COLA = null; ruta(); }, hidden: !!TANDA_ACTIVA }, 'Cortar')),
+      h('div', {}, h('b', {}, e.nombre), h('small', {}, [lugar(e), dato].filter(Boolean).join(' · '))),
+      h('div', { class: 'pw-msg' }, texto),
+      h('div', { class: 'row rec-acc' },
+        h('button', { type: 'button', onclick: () => copiarTexto(dato, 'Copiado: ' + dato) }, ico(canal === 'instagram' ? 'search' : 'phone', 16), canal === 'instagram' ? ' 1. Copiar usuario' : ' 1. Copiar celular'),
+        h('button', { type: 'button', onclick: () => copiarTexto(texto, 'Mensaje copiado') }, ico('link', 16), ' 2. Copiar mensaje')),
+      h('div', { class: 'row rec-acc' },
+        h('button', { type: 'button', class: 'ok', onclick: () => {
+          nota(e.id, canal, 'out', 'Mandado: ' + texto);
+          const a = POR_ID.get(e.id); if (a && antesDe(a.etapa, 'Contactado')) moverEtapa(a, 'Contactado');
+          toast('Anotado: ' + e.nombre); avanzar();
+        } }, ico('check', 16), ' Ya lo mandé, siguiente'),
+        h('button', { type: 'button', class: 'sec', onclick: avanzar }, 'Saltear'))));
+  };
+  if (TANDA_COLA) paso(zona); else if (TANDA_ACTIVA) zona.append(h('small', { class: 'directo' }, 'Están saliendo los mails de la tanda.')); else elegir();
+  return zona;
+}
 function bloqueAlcance(leads) {
   const hecho = alcanceHoy(), meta = ALCANCE_META, tot = Object.values(meta).reduce((a, x) => a + x, 0), van = Object.values(hecho).reduce((a, x) => a + x, 0);
   const barra = c => { const p = Math.min(100, Math.round(hecho[c] / meta[c] * 100));
@@ -1407,32 +1482,7 @@ function bloqueAlcance(leads) {
     h('div', { class: 'row' }, h('h3', { class: 'sp' }, 'Hoy: ' + van + ' de ' + tot), van >= tot ? h('span', { class: 'chip ok' }, '✓ Meta cumplida') : null),
     ...Object.keys(meta).map(barra));
   if (!leads.length) caja.append(h('small', { class: 'directo' }, 'Todavía no hay perfumerías cargadas para contactar. Importalas abajo (Importar prospectos nuevos).'));
-  // WhatsApp: el CRM arma el mensaje; se manda desde el celu y se marca acá
-  const falta = Math.max(0, meta.whatsapp - hecho.whatsapp);
-  // auditor 22/12: por WhatsApp solo A y B (locales independientes). Las C (cadenas, tiendas online) contestan empleados y lo marcan como spam:
-  // cada reporte baja la calidad del número de ventas.
-  // auditor 22/12: casi todos quedaron A, así que dentro de A/B van primero los que parecen local a la calle (dirección con número y
-  // link de Google Maps). Sin dirección (puede ser un celular personal) no van por WhatsApp: quedan para Instagram o mail.
-  const aLaCalle = e => (e.google_maps ? 2 : 0) + (/\d/.test(e.direccion || '') ? 1 : 0);
-  const deWA = leads.filter(e => !bloqueada(e) && e.telefono && e.telefono_tipo === 'movil' && !e.sin_whatsapp && TXT_RUBRO[e.rubro] && ['A', 'B'].includes(e.prioridad) && String(e.direccion || '').trim().length >= 5)
-    .sort((a, b) => (({ A: 0, B: 1 }[a.prioridad] ?? 3) - ({ A: 0, B: 1 }[b.prioridad] ?? 3)) || (aLaCalle(b) - aLaCalle(a))).slice(0, falta);
-  if (deWA.length) {
-    caja.append(h('h4', {}, 'WhatsApp de hoy (' + deWA.length + '): mandalos desde el WhatsApp Business del celu'));
-    deWA.forEach(e => {
-      const texto = waLocal1(e.rubro), cel = typeof celularUY === 'function' ? celularUY(e.telefono) : e.telefono;
-      caja.append(h('div', { class: 'alc-wa' },
-        h('div', { class: 'row' }, h('a', { class: 'sp', href: '#/empresa/' + e.id }, h('b', {}, e.nombre), h('small', {}, [lugar(e), cel].filter(Boolean).join(' · ')))),
-        h('div', { class: 'pw-msg' }, texto),
-        h('div', { class: 'row rec-acc' },
-          h('button', { type: 'button', onclick: () => copiarTexto(texto, 'Mensaje copiado') }, ico('link', 16), ' Copiar mensaje'),
-          h('button', { type: 'button', onclick: () => copiarTexto(cel, 'Celular copiado: ' + cel) }, ico('phone', 16), ' Copiar celular'),
-          h('button', { type: 'button', class: 'ok', onclick: () => {
-            nota(e.id, 'whatsapp', 'out', 'Mandado: ' + texto);
-            const ahoraE = POR_ID.get(e.id); if (ahoraE && antesDe(ahoraE.etapa, 'Contactado')) moverEtapa(ahoraE, 'Contactado');
-            toast('Anotado: ' + e.nombre); ruta();
-          } }, ico('check', 16), ' Ya lo mandé'))));
-    });
-  }
+  if (leads.length) caja.append(bloqueTanda(leads, hecho));
   // segundo WhatsApp (auditor 22/12): a los 4 días del primero, si no contestó. Uno solo; después, no se le escribe más por WhatsApp.
   const seg = [...POR_ID.values()].filter(e => !e.cliente && !bloqueada(e) && e.etapa === 'Contactado' && esRevendedor(e)).map(e => {
     const ms = todosMsgs().filter(m => m.empresa_id === e.id && m.canal === 'whatsapp');
