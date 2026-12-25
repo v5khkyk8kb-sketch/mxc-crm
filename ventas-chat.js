@@ -454,8 +454,8 @@ function bloqueWeb(app) {
    los intentos repetidos del mismo celular con el mismo total y perfumes se muestran una sola vez. */
 const celularUY = t => { const d = String(t || '').replace(/\D/g, '').slice(-8); return d.length === 8 ? '0' + d.slice(0, 2) + ' ' + d.slice(2, 5) + ' ' + d.slice(5) : String(t || ''); };
 const perfumesTxt = v => (v.items || []).map(i => ((+i.q || 1) > 1 ? (+i.q) + ' ' : '') + String(i.n || (typeof PROD !== 'undefined' && PROD[i.c] && PROD[i.c].n) || i.c || 'perfume').replace(/^MXC\s+/i, '')).join(', ');
-// la ciudad no es de la zona del cadete (Montevideo, Ciudad de la Costa, Las Piedras): se marca en rojo antes de pasarlo al grupo
-const FUERA_ZONA = /\b(salto|paysand[uú]|rivera|tacuaremb[oó]|artigas|durazno|florida|flores|lavalleja|minas|maldonado|punta del este|rocha|treinta y tres|cerro largo|melo|soriano|mercedes|r[ií]o negro|fray bentos|san jos[eé]|trinidad|colonia(?! nicolich))\b/i;
+// zona del cadete: SOLO Montevideo, Ciudad de la Costa, Pando y Las Piedras (Joaquín, 22/12). Salinas, Atlántida, Toledo, etc. van por DAC: se marca en rojo antes de pasarlo al grupo
+const FUERA_ZONA = /\b(salto|paysand[uú]|rivera|tacuaremb[oó]|artigas|durazno|florida|flores|lavalleja|minas|maldonado|punta del este|rocha|treinta y tres|cerro largo|melo|soriano|mercedes|r[ií]o negro|fray bentos|san jos[eé]|trinidad|colonia(?! nicolich)|toledo|barros blancos|neptunia|pinamar|salinas|marindia|atl[aá]ntida|parque del plata|costa de oro)(?![a-záéíóúñ])/i;
 const fueraDeZona = v => /^Cadete/i.test(v.entrega || '') && FUERA_ZONA.test(String(v.ciudad || ''));
 function mensajeGrupo(v) {
   const dir = String(v.direccion || ''), regalo = /^🎁 REGALO para (.+?): entregar sin el precio/.exec(dir);
@@ -496,7 +496,7 @@ function vPedidosWeb(app) {
     app.append(h('div', { class: 'card pw-fila' + (fueraDeZona(v) ? ' pw-alerta' : '') },
       h('div', { class: 'row' }, h('a', { class: 'sp', href: v.empresa_id ? '#/hilo/' + v.empresa_id : '#/ventas' }, h('b', {}, v.cliente)), h('b', {}, pesos(v.total))),
       h('small', {}, ['Pedido web #' + v.id, fmtF(v.fecha), mp ? 'Pagó con Mercado Pago' : 'Transferencia confirmada', repetidos ? 'tenía ' + (repetidos + 1) + ' intentos: se muestra uno' : ''].filter(Boolean).join(' · ')),
-      fueraDeZona(v) ? h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 18), h('div', {}, 'Ojo: eligió cadete (Montevideo, Costa y Las Piedras) pero la ciudad es "' + v.ciudad + '". Confirmá con el cliente antes de pasarlo.')) : null,
+      fueraDeZona(v) ? h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 18), h('div', {}, 'Ojo: eligió cadete (Montevideo, Costa, Pando y Las Piedras) pero la ciudad es "' + v.ciudad + '". Confirmá con el cliente antes de pasarlo.')) : null,
       h('pre', { class: 'pw-msg' }, msg),
       h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => { copiarTexto(msg, 'Copiado: pegalo en el grupo'); marcarCopiado(v.id); estadoCopia.textContent = '✓ Ya lo copiaste'; } }, ico('receipt', 18), ' Copiar para el grupo'), estadoCopia)));
   }
@@ -565,7 +565,7 @@ const REC_PERF = [[/sauvage/i, 'el Sauvage'], [/polo|blue/i, 'el Polo Blue'], [/
   [/la vie|vida es bella|belle/i, 'el La Vie Est Belle'], [/invictus/i, 'el Invictus'], [/phantom/i, 'el Phantom'], [/(\ba(cq|q|g)ua\s*di\s*gi[oòó]|\b(di|de)\s+gi[oòó])(?!ia|r)/i, 'el Acqua di Giò'], [/\b212\b/i, 'el 212 VIP Rosé']];
 // solo datos confirmados: promo $790 hasta el 31/1 y $990 desde el 1/2 (Joaquín 22/12), entrega en el día en la zona del cadete si confirma antes de las 13
 // (lunes a sábado), DAC al interior en 1 o 2 días, Nochebuena si pide antes de las 13 del 23/12 (el 24 no hay reparto) (solo zona del cadete). Auditor 21/12.
-const REC_CADETE = /(montevideo|\bmvd\b|costa|pinar|solymar|lagomar|shangril|las piedras|carrasco|pocitos|cord[oó]n|malv[ií]n|buceo|prado|la blanqueada|parque batlle|punta carretas|col[oó]n|sayago|piedras blancas|maro[ñn]as|la teja|tres cruces|parque rod[oó]|aguada|reducto|atahualpa|paso molino|manga|toledo|pando|barros blancos|neptunia|salinas|atl[aá]ntida)/i;
+const REC_CADETE = /(montevideo|\bmvd\b|costa|pinar|solymar|lagomar|shangril|las piedras|carrasco|pocitos|cord[oó]n|malv[ií]n|buceo|prado|la blanqueada|parque batlle|punta carretas|col[oó]n|sayago|piedras blancas|maro[ñn]as|la teja|tres cruces|parque rod[oó]|aguada|reducto|atahualpa|paso molino|manga|pando)/i;
 const REC_INTERIOR = /(interior|\bdac\b|agencia)/i;
 const zonaRecuperar = (e, txt) => { const z = [e.departamento, e.localidad, e.direccion, txt].join(' ');
   return REC_INTERIOR.test(z) || FUERA_ZONA.test(z) ? 'interior' : REC_CADETE.test(z) ? 'cadete' : 'sin dato'; };
