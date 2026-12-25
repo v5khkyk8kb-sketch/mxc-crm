@@ -695,3 +695,46 @@ function perfumesDelChat(empId) {
   for (const m of l) for (const [re, c] of PERF_COD) if (re.test(m.resumen) && !out.includes(c) && PROD[c]) out.push(c);
   return out;
 }
+
+/* "Quieren comprar" (25/12, Joaquín: "Sí, armala"). Arriba de todo en Hoy: clientes que pidieron comprar, pagar o reservar y lo último
+   lo escribieron ellos. Quedan afuera los que ya tienen la venta cargada, los revendedores, los resueltos y los que dijeron que no.
+   La misma regla está en la base (conexión 62, quiere_comprar) para el aviso de Telegram: si se cambia una, cambiar la otra. */
+const QC_SI = /(quiero|quisiera|quer[ií]a|me gustar[ií]a|voy a|vamos a|puedo) (comprar|pedir|encargar|reservar|llevar|hacer (el|un) pedido)|(c[oó]mo|d[oó]nde) (hago|compro|pago|pido|puedo (comprar|pagar|pedir)|(lo|la|los|las) (compro|pago|pido))|comprobante|transfer|dep[oó]sit|n[uú]mero de cuenta|pagu[eé]|pagar|reserv[aeoé]|(^|[^a-záéíóúñ])(lo|la|los|las) (quiero|llevo|compro)|me llevo|quiero (uno|una|dos|tres|ese|esa|esos|\d|(el|la|los|las) (?!cat|precio|info|n[uú]mero|foto))|te confirmo|lo confirmo|confirmo el pedido/i;
+const QC_NO = /no,? (muchas )?gracias|no (lo |la )?quiero|decid[ií] esperar|por ahora no|te aviso|le aviso|les aviso|no puedo|m[aá]s adelante|ya (lo |la )?(compr[eé]|arreglamos|recib[ií])|me lleg[oó]/i;
+const QC_DIAS = 7;
+function quierenComprar() {
+  const out = [];
+  for (const x of hilos()) {
+    const e = x.e; if (x.ultDir !== 'in' || bloqueada(e) || esRevendedor(e)) continue;
+    const reales = x.msgs.filter(m => m.canal !== 'nota' && dirEf(m) !== 'int').sort((a, b) => rtT(b.fecha) - rtT(a.fecha));
+    const sin = []; for (const m of reales) { if (dirEf(m) !== 'in') break; sin.push(m); }   // lo que escribió desde nuestra última respuesta
+    if (!sin.length || !['whatsapp', 'instagram', 'facebook'].includes(sin[0].canal) || Date.now() - rtT(sin[0].fecha) > QC_DIAS * DIA_MS) continue;
+    const pide = sin.find(m => QC_SI.test(m.resumen || '')); if (!pide || sin.some(m => QC_NO.test(m.resumen || ''))) continue;
+    const desde = sin[sin.length - 1].fecha;
+    if ((S.ventas || []).some(v => v.empresa_id === e.id && v.estado !== 'Cancelado' && rtT(v.fecha) >= rtT(String(desde).slice(0, 10)) - 3 * DIA_MS)) continue;
+    let perfume = ''; for (const m of reales) { if (dirEf(m) !== 'in') continue; const hits = REC_PERF.filter(([re]) => re.test(m.resumen || '')); if (hits.length) { if (hits.length === 1) perfume = hits[0][1]; break; } }
+    out.push({ e, u: sin[0], pide, perfume, espera: Date.now() - rtT(desde), ventanaH: 24 - (Date.now() - rtT(sin[0].fecha)) / 36e5 });
+  }
+  // primero los que todavía se pueden contestar desde el CRM, y entre esos el que está por vencer; después, el más nuevo
+  return out.sort((a, b) => (b.ventanaH > 0) - (a.ventanaH > 0) || (a.ventanaH > 0 ? a.ventanaH - b.ventanaH : b.ventanaH - a.ventanaH));
+}
+const qcHace = ms => { const m = Math.max(0, Math.floor(ms / 6e4)); return m < 60 ? m + ' min' : m < 1440 ? Math.floor(m / 60) + ' h' : Math.floor(m / 1440) + (m < 2880 ? ' día' : ' días'); };
+const textoQuiere = r => (r.espera > 36e5 ? '¡Hola! Perdón la demora 💙 ' : '¡Hola! 💙 ') + (r.perfume ? '¿Te anoto ' + r.perfume + '? Decime de qué zona sos' : 'Lo pedís por acá: decime qué perfume querés y de qué zona sos') + ', y te paso el total y cuándo te llega.';
+function bloqueQuieren(app) {
+  const l = quierenComprar(); if (!l.length) return;
+  const caja = h('section', { class: 'card qc', 'aria-label': 'Quieren comprar' }, h('h3', {}, 'Quieren comprar: ' + l.length));
+  const fila = r => {
+    const texto = textoQuiere(r), abierto = r.ventanaH > 0, tarde = r.espera > 15 * 6e4;
+    return h('div', { class: 'qc-fila' },
+      h('div', { class: 'row' }, h('b', { class: 'sp' }, r.e.nombre || 'Sin nombre'), h('span', { class: 'chip ' + (tarde ? 'bad' : 'ok') }, 'espera hace ' + qcHace(r.espera))),
+      h('small', { class: 'rec-dijo' }, '“' + String(r.pide.resumen || '').replace(/^Mensaje:\s*/, '').slice(0, 110) + '”'),
+      abierto ? null : h('small', {}, 'Pasaron las 24 h: copiá el mensaje y mandalo desde ' + (r.u.canal === 'whatsapp' ? 'el WhatsApp Business' : r.u.canal === 'facebook' ? 'Messenger' : 'Instagram') + ' en el celu.'),
+      h('div', { class: 'row rec-acc' },
+        h('a', { class: 'btn ok', href: '#/hilo/' + r.e.id }, ico('message', 18), abierto ? ' Contestar' : ' Ver chat'),
+        h('button', { type: 'button', onclick: () => copiarTexto(texto, 'Mensaje copiado') }, ico('link', 18), ' Copiar mensaje'),
+        h('button', { type: 'button', class: 'sec', onclick: () => { resolver(claveHilo(r.e.id, hilos().find(x => x.e.id === r.e.id).ult), 'hecho'); toast('Listo: ' + r.e.nombre); ruta(); } }, 'Ya está')));
+  };
+  l.slice(0, 5).forEach(r => caja.append(fila(r)));
+  if (l.length > 5) { const mas = h('button', { type: 'button', class: 'sec', onclick: () => { mas.remove(); l.slice(5).forEach(r => caja.append(fila(r))); } }, 'Ver los otros ' + (l.length - 5)); caja.append(mas); }
+  app.append(caja);
+}

@@ -273,3 +273,5 @@ button,.btn,a,summary,label,select{touch-action:manipulation}                   
 @media(max-width:520px){.dos-generos .prod-fila,.dos-generos .vr-perf-fila{flex-wrap:wrap;justify-content:space-between}.dos-generos .prod-fila .sp,.dos-generos .vr-perf-fila .sp{flex:1 1 100%;font-size:15px}}
 /* Alcance de hoy (22/12) */
 .alcance{display:grid;gap:10px}.alc-pista{height:8px;border-radius:6px;background:rgba(255,255,255,.08);overflow:hidden;margin-top:4px}.alc-lleno{height:100%;background:linear-gradient(90deg,#38bdf8,#818cf8)}.alc-lleno.ok{background:#4ade80}.alc-wa{display:grid;gap:6px;padding:10px 0;border-top:1px solid rgba(255,255,255,.08)}.alcance h4{margin:8px 0 0}
+.qc{display:grid;gap:12px}.qc-fila{display:grid;gap:6px;padding-top:12px;border-top:1px solid rgba(255,255,255,.1)}.qc-fila .chip{white-space:nowrap}
+.qc .chip.bad{color:var(--bad);border-color:var(--bad)}

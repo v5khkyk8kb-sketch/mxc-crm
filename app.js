@@ -412,6 +412,7 @@ function vHoy(app) {
   const vcHoy = typeof ventasChat === 'function' ? ventasChat().pendientes.filter(v => v.fecha === t) : [];   // cerradas hoy en los chats, sin cargar
   const totHoy = vHoyL.reduce((a, v) => a + v.total, 0) + vcHoy.reduce((a, v) => a + (v.monto || 0), 0);
   const faltaPago = S.ventas.filter(v => v.estado === 'Falta pago').length, paraEnviar = S.ventas.filter(v => v.estado === 'Para enviar').length;
+  if (typeof bloqueQuieren === 'function') bloqueQuieren(app);   // piden comprar y esperan respuesta: antes que todo (25/12)
   app.append(h('div', { class: 'kpis' },
     kpi(venc.length, 'seguimientos vencidos', venc.length ? 'bad' : 'ok', '#/tareas'), kpi(deHoy.length, 'tareas de hoy', deHoy.length ? 'warn' : '', '#/tareas'),
     kpi(resp.length, 'esperan tu respuesta', resp.length ? 'warn' : '', '#/bandeja'), kpi(nPend, 'consultaron precio o arman pedido', '', '#/pipeline'),
