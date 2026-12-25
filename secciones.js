@@ -456,7 +456,7 @@ function botonIA(e, ta) {
       const r = await fetch(CFG.url + '/functions/v1/claudio-borrador', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + tokenSes, apikey: CFG.key }, body: JSON.stringify({ empresa_id: e.id }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || 'Error ' + r.status);
-      if (j.borrador) { ta.value = j.borrador; ta._ajustar && ta._ajustar(); }
+      if (j.borrador) { ta.value = conHorarioRetiro(j.borrador); ta._ajustar && ta._ajustar(); }
       info.replaceChildren(...[
         j.derivar ? h('div', { class: 'banner warn', role: 'alert' }, ico('bell', 18), h('div', {}, CL().nombre + ' sugiere que lo resuelvas vos: ' + (j.motivo || 'tema sensible') + '. El borrador es solo de contención.')) : null,
         j.razon ? h('small', {}, 'Por qué: ' + j.razon + (j.restantes != null ? ' · quedan ' + j.restantes + ' borradores hoy' : '')) : null].filter(Boolean));
@@ -833,7 +833,7 @@ const PLANTILLAS = {
     : 'Salen ' + pesos(PRECIO.lista) + ' cada uno 🔥 Llevando 2 o más, el envío es gratis en Montevideo, Costa y Las Piedras pagando por transferencia o Mercado Pago. Cuál te gustó?'; },
   get 'Envío'() { return 'Sí! En Montevideo, Ciudad de la Costa y Las Piedras el envío es $200 con 1 perfume, y gratis desde 2 pagando por transferencia o Mercado Pago. ' + (llegaHoy() ? 'Si pedís antes de las 13 te llega hoy' : 'Si lo pedís hoy, te llega ' + proxRepartoTxt()) + ' 🚚 De qué zona sos?'; },   // Bruno 21/12: aclarar lunes a sábado
   'Interior': 'Al interior enviamos por DAC, sale entre $220 y $250 y se paga en la agencia 📦 De qué ciudad sos?',
-  'Retiro': 'También podés retirar en Animal Club El Pinar, Av. Giannattasio 5288 (lun a vie de 8 a 20, sáb de 8 a 14) 📍',
+  get 'Retiro'() { return conHorarioRetiro('También podés retirar en Animal Club El Pinar, Av. Giannattasio 5288 (lun a vie de 8 a 20, sáb de 8 a 14) 📍'); },
   'Originales?': 'Son inspiraciones exactas de las fragancias originales: Eau de Parfum de 100 ml, duran más de 8 h en la piel 💙 Cuál te gusta?',
   'Duración': 'Duran más de 8 h en la piel y más de 12 h en la ropa ✨',
   'Garantía': 'Vienen nuevos, sellados, con estuche y 6 meses de garantía 💙',

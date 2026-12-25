@@ -514,6 +514,12 @@ const hayReparto = iso => new Date(iso + 'T12:00:00').getDay() !== 0 && !esFeria
 function proxRepartoTxt(d = hoy()) { let p = sumar(d, 1); while (!hayReparto(p)) p = sumar(p, 1);
   return p === sumar(d, 1) ? 'mañana' : 'el ' + DIAS_LARGO[new Date(p + 'T12:00:00').getDay()].toLowerCase() + ' ' + +p.slice(8); }
 const llegaHoy = (d = hoy(), hora = new Date().getHours()) => hayReparto(d) && hora < 13;
+// El Pinar no abre el 24, 25 y 26/12 y vuelve el domingo 27 de 9 a 20 (Joaquín, 25/12). Después de esa hora, los textos vuelven solos a los de siempre
+const RETIRO_AVISO = { desde: '2026-12-24', abre: '2026-12-27', hasta: 20, txt: 'desde el domingo 27, de 9 a 20' };
+const retiroDesde = (d = hoy(), hora = new Date().getHours()) => d >= RETIRO_AVISO.desde && (d < RETIRO_AVISO.abre || (d === RETIRO_AVISO.abre && hora < RETIRO_AVISO.hasta)) ? (d === RETIRO_AVISO.abre ? 'hoy, de 9 a 20' : RETIRO_AVISO.txt) : '';
+// cambia el horario fijo de retiro por el real en respuestas rápidas y borradores
+const RX_HORARIO_RETIRO = /(de )?lun(es)? a vie(rnes)?( de)? 8 a 20( ?hs?)?( ?,| y)( los)? s[aá]b(ados?)?( de)? 8 a 14( ?hs?\b)?/gi;
+const conHorarioRetiro = (t, d, hora) => { const r = retiroDesde(d, hora); return r ? String(t).replace(RX_HORARIO_RETIRO, r) : t; };
 function diasDeReparto(n = 5) {
   const out = []; let d = hoy();
   for (let i = 0; out.length < n && i < 14; i++, d = sumar(d, 1)) if (hayReparto(d)) out.push(d);
@@ -572,6 +578,8 @@ function textoRecuperar(r, d = hoy(), ahoraH = new Date().getHours()) {   // d y
   // auditor 25/12: corto, según lo último que dijo, sin prometer una reserva y terminando en una pregunta fácil
   const dijo = String((r.ultIn || {}).resumen || '').replace(/\s+/g, ' '), promo = d <= PRECIO.promoHasta, u = precioUnidad(d);
   const n = [2, 3].find(k => r.monto === k * PRECIO.promo || r.monto === k * PRECIO.lista) || 1, yaHoy = hayReparto(d) && ahoraH < 13;
+  const abreR = retiroDesde(d, ahoraH);   // El Pinar sin abrir: se dice desde cuándo (nunca "cerrado")
+  if (REC_LUGAR.test(dijo) && r.zona !== 'interior' && abreR) return saludo + ' Podés retirar ' + abreR + ', en Animal Club El Pinar, Av. Giannattasio 5288, o te lo llevamos ' + proxRepartoTxt(d) + (r.zona === 'cadete' ? '' : ' si estás en Montevideo, Costa o Las Piedras') + '. ¿Qué te queda mejor?';
   if (REC_LUGAR.test(dijo) && r.zona !== 'interior') return saludo + ' Podés retirar en Animal Club El Pinar, Av. Giannattasio 5288, o te lo llevamos. ¿Qué te queda mejor?';
   if (!r.perfume && n === 1 && promo && QC_SI.test(dijo)) return saludo + ' ¿Seguís queriendo el perfume? 💙 Decime cuál y tu ' + (r.zona === 'interior' ? 'ciudad' : 'barrio') + ', y te paso el total.';
   const abre = n > 1 ? ' ¿Seguís queriendo los ' + n + '? 💙' : r.perfume ? ' ¿Seguís queriendo ' + r.perfume + '? 💙' : ' ¿Seguís buscando perfume? 💙';
@@ -589,7 +597,7 @@ function textoRecuperar(r, d = hoy(), ahoraH = new Date().getHours()) {   // d y
 }
 const REC_LUGAR = /d[oó]nde (est[aá]|queda|se encuentra|los encuentro|tienen|retir)|ubicad|ubicaci[oó]n|\blocal\b/i;
 // nuestro mensaje de recuperación (el texto de textoRecuperar): uno solo por cotización, y no cuenta como "le pasamos precio" aunque diga $790
-const REC_NUESTRO = /¿Pudiste pensarlo\?|último día de la promo a \$790|¿Seguís (queriendo|buscando)|o te lo llevamos\. ¿Qué te queda mejor/i;
+const REC_NUESTRO = /¿Pudiste pensarlo\?|último día de la promo a \$790|¿Seguís (queriendo|buscando)|o te lo llevamos[^.]*\. ¿Qué te queda mejor/i;
 // el cliente ya cerró el tema: no se le insiste
 const REC_NO = /no,? (muchas )?gracias|no (lo |la |los |las )?quiero|no me interesa|ya (lo |la |los |las )?compr[eé]|me lleg[oó]|sin efecto|cancel(o|a|ar|ad[oa]|alo|emos)\b/i;
 let recCache = null, recFirma = '';

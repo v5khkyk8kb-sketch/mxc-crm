@@ -22,7 +22,7 @@ function chipsRapidas(e, ta) {
     const l = (RAPIDAS || []).filter(r => !r.n || r.n === emb);
     if (!l.length) return caja.replaceChildren();
     caja.replaceChildren(...l.map(r => h('button', { type: 'button', class: 'chip', title: r.x, onclick: () => {
-      const t = String(r.x).replace(/\{nombre\}/g, nomCorto(e) || '');
+      const t = conHorarioRetiro(String(r.x).replace(/\{nombre\}/g, nomCorto(e) || ''));
       ta.value = ta.value.trim() ? ta.value.replace(/\s*$/, '') + '\n\n' + t : t; ta.dataset.editado = '1';
       ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus();
     } }, r.t)));
