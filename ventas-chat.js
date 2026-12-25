@@ -800,3 +800,47 @@ function bloqueQuieren(app) {
   if (l.length > 5) { const mas = h('button', { type: 'button', class: 'sec', onclick: () => { mas.remove(); l.slice(5).forEach(r => caja.append(fila(r))); } }, 'Ver los otros ' + (l.length - 5)); caja.append(mas); }
   app.append(caja);
 }
+
+/* Seguir gente (25/12, Joaquín: "un botón y que la gente que está dentro del CRM pueda hacer eso", personas y no perfumerías).
+   Instagram no deja seguir desde un programa: el CRM elige al azar gente que ya nos escribió por Instagram, se copia el usuario y se sigue
+   desde el celu. Queda en campos.seguido (fecha) para no repetir. El tope es de la cuenta, sumando a todos los que usan el CRM. */
+const SEG_TOPE = 50;
+let SEG_COLA = null;   // { ids, i }: sigue viva si se redibuja la pantalla
+const segUsuario = e => String(e.instagram || '').trim().replace(/^@/, '');
+const paraSeguir = () => EMP.filter(e => segUsuario(e) && (e.campos || {}).meta_instagram_id && !e.campos.seguido && !bloqueada(e) && !esRevendedor(e));
+const seguidosHoy = () => EMP.filter(e => String((e.campos || {}).seguido || '').slice(0, 10) === hoy()).length;
+function alAzar(l, n) { const a = [...l]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, n); }
+function vSeguir(app) {
+  const zona = h('section', { class: 'card tanda-rec', 'aria-label': 'Seguir gente' });
+  const cerrar = () => { SEG_COLA = null; ruta(); };
+  const paso = () => {
+    const T = SEG_COLA, van = seguidosHoy(); let e = null;
+    while (T.i < T.ids.length && !((e = POR_ID.get(T.ids[T.i])) && !(e.campos || {}).seguido && !bloqueada(e))) { e = null; T.i++; }   // otro del equipo ya la siguió
+    if (!e || van >= SEG_TOPE) { zona.replaceChildren(h('b', {}, '✓ Listo por ahora'), h('small', {}, 'Hoy van ' + van + ' de ' + SEG_TOPE + '.'), h('button', { type: 'button', class: 'sec', onclick: cerrar }, 'Volver')); return; }
+    const u = segUsuario(e), marcar = v => { cambiar(e.id, { campos: { ...(e.campos || {}), seguido: v } }, ['seguido']); T.i++; paso(); };
+    zona.replaceChildren(
+      h('div', { class: 'row' }, h('b', { class: 'sp' }, (T.i + 1) + ' de ' + T.ids.length), h('button', { type: 'button', class: 'sec', onclick: cerrar }, 'Cortar')),
+      h('div', { class: 'row' }, h('b', { class: 'sp' }, '@' + u), h('a', { href: '#/hilo/' + e.id }, 'Ver chat')),
+      h('small', {}, 'Pegalo en el buscador de Instagram del celu, con la cuenta de MXC, y tocá Seguir.'),
+      h('button', { type: 'button', onclick: () => copiarTexto(u, 'Copiado: ' + u) }, ico('search', 16), ' 1. Copiar usuario'),
+      h('button', { type: 'button', class: 'ok', onclick: () => marcar(ahora()) }, ico('check', 16), ' 2. Ya lo seguí, siguiente'),
+      h('div', { class: 'row rec-acc' },
+        h('button', { type: 'button', class: 'sec', onclick: () => { T.i++; paso(); } }, 'Saltear'),
+        h('button', { type: 'button', class: 'sec', onclick: () => marcar('no') }, 'No mostrar más')));
+  };
+  app.append(h('h2', {}, 'Seguir gente'));
+  if (SEG_COLA) { paso(); app.append(zona); return; }
+  const hay = paraSeguir().length, van = seguidosHoy(), max = Math.min(hay, Math.max(0, SEG_TOPE - van));
+  app.append(h('p', { class: 'intro' }, 'Personas al azar que ya le escribieron a MXC por Instagram. Las seguís vos desde el celu, de a una.'));
+  if (!max) { zona.append(h('b', {}, hay ? 'Hoy ya siguieron a ' + van + ': seguí mañana.' : 'No queda nadie para seguir.')); app.append(zona); return; }
+  let g = 0; try { g = parseInt(localStorage.getItem('mxc-seguir'), 10) || 0; } catch (_) {}
+  let n = Math.min(max, g > 0 ? g : 20);
+  const num = h('b', { 'aria-live': 'polite' }), ir = h('button', { type: 'button', class: 'enviar tanda-ir', onclick: () => { SEG_COLA = { ids: alAzar(paraSeguir(), n).map(e => e.id), i: 0 }; ruta(); } });
+  const pinta = () => { num.textContent = String(n); ir.textContent = 'Arrancar: ' + n + (n === 1 ? ' persona' : ' personas'); };
+  const mover = d => { n = Math.max(1, Math.min(max, d < 0 ? (Math.ceil(n / 5) - 1) * 5 : (Math.floor(n / 5) + 1) * 5)); try { localStorage.setItem('mxc-seguir', String(n)); } catch (_) {} pinta(); };
+  pinta();
+  zona.append(h('div', { class: 'vr-perf-fila' }, h('span', { class: 'sp' }, 'Personas'), h('button', { type: 'button', class: 'sec', 'aria-label': 'Menos personas', onclick: () => mover(-1) }, '−'), num, h('button', { type: 'button', 'aria-label': 'Más personas', onclick: () => mover(1) }, '+')),
+    h('small', {}, 'Hoy van ' + van + ' de ' + SEG_TOPE + ' · quedan ' + hay + ' sin seguir'), ir);
+  app.append(zona);
+}
+Object.assign(VISTAS, { seguir: vSeguir });
