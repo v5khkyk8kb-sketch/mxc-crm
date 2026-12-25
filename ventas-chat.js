@@ -617,7 +617,7 @@ function paraRecuperar() {
     const precioM = [...hab].reverse().find(m => dirEf(m) === 'out' && !REC_NUESTRO.test(m.resumen || '') && vcMonto(m.resumen) && ahoraT - rtT(m.fecha) <= REC.diasPrecio * DIA_MS); if (!precioM) continue;
     const no = (e.campos || {}).rec_no; if (no && rtT(precioM.fecha) <= rtT(no)) continue;
     if (hab.some(m => dirEf(m) === 'out' && REC_NUESTRO.test(m.resumen || '') && rtT(m.fecha) >= rtT(precioM.fecha))) continue;   // ya se le insistió
-    const ultIn = [...hab].reverse().find(m => dirEf(m) === 'in'); if (ultIn && REC_NO.test(ultIn.resumen || '')) continue;
+    const ultIn = [...hab].reverse().find(m => dirEf(m) === 'in'); if (ultIn && REC_NO.test(String(ultIn.resumen || '').replace(/\s+/g, ' '))) continue;
     // el perfume: el mensaje más nuevo del cliente que nombra uno solo
     let perfume = '';
     for (const m of [...hab].reverse()) { if (dirEf(m) !== 'in') continue; const hits = REC_PERF.filter(([re]) => re.test(m.resumen || '')); if (hits.length === 1) { perfume = hits[0][1]; break; } if (hits.length > 1) break; }
