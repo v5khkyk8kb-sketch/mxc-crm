@@ -699,7 +699,7 @@ function perfumesDelChat(empId) {
 /* "Quieren comprar" (25/12, Joaquín: "Sí, armala"). Arriba de todo en Hoy: clientes que pidieron comprar, pagar o reservar y lo último
    lo escribieron ellos. Quedan afuera los que ya tienen la venta cargada, los revendedores, los resueltos y los que dijeron que no.
    La misma regla está en la base (conexión 62, quiere_comprar) para el aviso de Telegram: si se cambia una, cambiar la otra. */
-const QC_SI = /(quiero|quisiera|quer[ií]a|me gustar[ií]a|voy a|vamos a|puedo) (comprar|pedir|encargar|reservar|llevar|hacer (el|un) pedido)|(c[oó]mo|d[oó]nde) (hago|compro|pago|pido|puedo (comprar|pagar|pedir)|(lo|la|los|las) (compro|pago|pido))|comprobante|transfer|dep[oó]sit|n[uú]mero de cuenta|pagu[eé]|pagar|reserv[aeoé]|(^|[^a-záéíóúñ])(lo|la|los|las) (quiero|llevo|compro)|me llevo|quiero (uno|una|dos|tres|ese|esa|esos|\d|(el|la|los|las) (?!cat|precio|info|n[uú]mero|foto))|te confirmo|lo confirmo|confirmo el pedido/i;
+const QC_SI = /(quiero|quisiera|quer[ií]a|me gustar[ií]a|voy a|vamos a|puedo) (comprar|pedir|encargar|reservar|llevar|hacer (el|un) pedido)|(c[oó]mo|d[oó]nde) (hago|compro|pago|pido|puedo (comprar|pagar|pedir)|(lo|la|los|las) (compro|pago|pido))|comprobante|transfer|dep[oó]sit|n[uú]mero de cuenta|pagu[eé]|pagar|si (lo |la )?(pago|compro|pido)|reserv[aeoé]|(^|[^a-záéíóúñ])(lo|la|los|las) (quiero|llevo|compro)|me llevo|quiero (uno|una|dos|tres|ese|esa|esos|\d|(el|la|los|las) (?!cat|precio|info|n[uú]mero|foto))|te confirmo|lo confirmo|confirmo el pedido/i;
 const QC_NO = /no,? (muchas )?gracias|no (lo |la )?quiero|decid[ií] esperar|por ahora no|te aviso|le aviso|les aviso|no puedo|m[aá]s adelante|ya (lo |la )?(compr[eé]|arreglamos|recib[ií])|me lleg[oó]/i;
 const QC_DIAS = 7;
 function quierenComprar() {
