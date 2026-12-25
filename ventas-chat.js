@@ -601,7 +601,7 @@ function textoRecuperar(r, d = hoy(), ahoraH = new Date().getHours()) {   // d y
 // nuestro mensaje de recuperación (el texto de textoRecuperar): uno solo por cotización, y no cuenta como "le pasamos precio" aunque diga $790
 const REC_NUESTRO = /¿Pudiste pensarlo\?|último día de la promo a \$790/i;
 // el cliente ya cerró el tema: no se le insiste
-const REC_NO = /no,? (muchas )?gracias|no (lo |la |los |las )?quiero|no me interesa|ya (lo |la |los |las )?compr[eé]|me lleg[oó]/i;
+const REC_NO = /no,? (muchas )?gracias|no (lo |la |los |las )?quiero|no me interesa|ya (lo |la |los |las )?compr[eé]|me lleg[oó]|sin efecto|cancel(o|a|ar|ad[oa]|alo|emos)\b/i;
 let recCache = null, recFirma = '';
 function paraRecuperar() {
   const msgs = todosMsgs(), firma = msgs.length + '|' + (S.ventas || []).length + '|' + EMP.reduce((a, e) => a + ((e.campos || {}).rec_no ? 1 : 0) + (e.etapa || '').length, 0);
