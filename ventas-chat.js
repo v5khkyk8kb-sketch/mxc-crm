@@ -701,6 +701,7 @@ function perfumesDelChat(empId) {
    La misma regla está en la base (conexión 62, quiere_comprar) para el aviso de Telegram: si se cambia una, cambiar la otra. */
 const QC_SI = /(quiero|quisiera|quer[ií]a|me gustar[ií]a|voy a|vamos a|puedo) (comprar|pedir|encargar|reservar|llevar|hacer (el|un) pedido)|(c[oó]mo|d[oó]nde) (hago|compro|pago|pido|puedo (comprar|pagar|pedir)|(lo|la|los|las) (compro|pago|pido))|comprobante|transfer|dep[oó]sit|n[uú]mero de cuenta|pagu[eé]|pagar|si (lo |la )?(pago|compro|pido)|reserv[aeoé]|(^|[^a-záéíóúñ])(lo|la|los|las) (quiero|llevo|compro)|me llevo|quiero (uno|una|dos|tres|ese|esa|esos|\d|(el|la|los|las) (?!cat|precio|info|n[uú]mero|foto))|te confirmo|lo confirmo|confirmo el pedido/i;
 const QC_NO = /no,? (muchas )?gracias|no (lo |la )?quiero|decid[ií] esperar|por ahora no|te aviso|le aviso|les aviso|no puedo|m[aá]s adelante|ya (lo |la )?(compr[eé]|arreglamos|recib[ií])|me lleg[oó]/i;
+const QC_BOTON = /^(Mensaje:\s*)?Quiero (2 por|2 o más|comprar, ¿cómo)/i;
 const QC_DIAS = 7;
 function quierenComprar() {
   const out = [];
@@ -710,6 +711,8 @@ function quierenComprar() {
     const sin = []; for (const m of reales) { if (dirEf(m) !== 'in') break; sin.push(m); }   // lo que escribió desde nuestra última respuesta
     if (!sin.length || !['whatsapp', 'instagram', 'facebook'].includes(sin[0].canal) || Date.now() - rtT(sin[0].fecha) > QC_DIAS * DIA_MS) continue;
     const pide = sin.find(m => QC_SI.test(m.resumen || '')); if (!pide || sin.some(m => QC_NO.test(m.resumen || ''))) continue;
+    // botón de un anuncio: la respuesta automática sale en el mismo minuto (la base guarda sin segundos), así que ya está contestado
+    if (QC_BOTON.test(pide.resumen || '') && reales.some(m => dirEf(m) === 'out' && String(m.fecha).slice(0, 16) === String(pide.fecha).slice(0, 16))) continue;
     const desde = sin[sin.length - 1].fecha;
     if ((S.ventas || []).some(v => v.empresa_id === e.id && v.estado !== 'Cancelado' && rtT(v.fecha) >= rtT(String(desde).slice(0, 10)) - 3 * DIA_MS)) continue;
     let perfume = ''; for (const m of reales) { if (dirEf(m) !== 'in') continue; const hits = REC_PERF.filter(([re]) => re.test(m.resumen || '')); if (hits.length) { if (hits.length === 1) perfume = hits[0][1]; break; } }
