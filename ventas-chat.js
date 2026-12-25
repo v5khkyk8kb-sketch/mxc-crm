@@ -569,37 +569,27 @@ function textoRecuperar(r, d = hoy(), ahoraH = new Date().getHours()) {   // d y
   const crudo = String(r.e.nombre || ''), esUsuario = /^(IG|FB|WA|TikTok) · /.test(crudo);
   const nom = crudo.replace(/^(IG|FB|WA|TikTok) · /, '').split(/[\s._\d-]/)[0];
   const saludo = nom && /^[a-záéíóúñ]{3,}$/i.test(nom) && (!esUsuario || nom.length <= 8) ? '¡Hola ' + nom.charAt(0).toUpperCase() + nom.slice(1).toLowerCase() + '!' : '¡Hola!';
-  const que = (r.perfume ? 'Te guardo ' + r.perfume + ' 💙' : (r.monto || 0) > 990 ? 'Te los guardo 💙' : 'Te lo guardo 💙')
-    + ((r.monto || 0) >= 1580 && r.zona === 'cadete' ? ' Pagando por transferencia o Mercado Pago, el envío te sale gratis.' : '');   // 2 o más en la zona del cadete (auditor 21/12)
-  const proxTxt = proxRepartoTxt(d);
-  const llega = hayReparto(d) && ahoraH < 13 ? 'te llega hoy' : 'te llega ' + proxTxt;
-  const navidad = d < '2026-12-23' || (d === '2026-12-23' && ahoraH < 13);
-  const entrega = r.zona === 'cadete' ? (navidad ? '' : hayReparto(d) && ahoraH < 13 ? ' Si me confirmás antes de las 13, te llega hoy.' : ' Si lo pedís hoy, ' + llega + '.')
-    : r.zona === 'interior' ? ' Al interior va por DAC: llega en 1 o 2 días y el envío sale entre $220 y $250.'
-    : navidad ? '' : ' En Montevideo, Costa y Las Piedras, ' + (hayReparto(d) && ahoraH < 13 ? 'pedí antes de las 13 y te llega hoy.' : 'si lo pedís hoy, ' + llega + '.');   // sin dato: el gancho de la entrega (auditor 21/12)
-  // le cotizamos a $790 y ya terminó la promo (1/2): se le avisa el precio nuevo antes de "guardárselo" (Ley 17.250)
-  const finPromo = sumar(PRECIO.promoHasta, 1);
-  if (d >= finPromo && String(r.precioF).slice(0, 10) < finPromo) return saludo + ' ¿Pudiste pensarlo? 💙 Te aviso que terminó la promo y cada perfume vuelve a $990.' + entrega;
-  // último día de la promo (31/1/2027, domingo: sin reparto, así que no se promete "hoy"). Una sola urgencia, con fecha real
-  if (d === PRECIO.promoHasta) {
-    const n = (r.monto || 0) >= 1580 ? Math.round(r.monto / PRECIO.promo) : 1, varios = n >= 2;
-    const obj = r.perfume ? 'Te guardo ' + r.perfume : varios ? 'Te guardo los ' + n : '';
-    const preg = varios ? ' ¿Te los mando?' : ' ¿Te lo mando?';
-    const cuando = hayReparto(d) && ahoraH < 13 ? 'si confirmás antes de las 13, te llega hoy.' : 'si lo pedís hoy, te llega ' + proxTxt + '.';
-    let cuerpo;
-    if (r.zona === 'cadete') cuerpo = (obj ? obj + (varios ? ', y pagando por transferencia o Mercado Pago el envío te sale gratis. ' + cuando.charAt(0).toUpperCase() + cuando.slice(1) : ': ' + cuando) : cuando.charAt(0).toUpperCase() + cuando.slice(1)) + ' Mañana vuelve a $990.' + preg;
-    else if (r.zona === 'interior') cuerpo = (obj ? obj + '. ' : '') + 'Al interior va por DAC: llega en 1 o 2 días y el envío sale entre $220 y $250. Mañana vuelve a $990.' + preg;
-    else cuerpo = (obj ? obj + '. ' : '') + '¿De qué zona sos? En Montevideo, Costa y Las Piedras, ' + cuando + ' Mañana vuelve a $990.';
-    return (saludo + ' Hoy es el último día de la promo a $790 💙 ' + cuerpo).replace(/\s{2,}/g, ' ');
-  }
-  const precioOk = d <= PRECIO.promoHasta;   // confirma hasta el último día de la promo → paga $790 aunque pague o reciba después
-  const urgencia = navidad ? (r.zona === 'cadete' ? ' Lo que pidas hoy antes de las 13 llega para Nochebuena 🎄'
-      : r.zona === 'sin dato' ? ' En Montevideo, Costa y Las Piedras, lo que pidas hoy antes de las 13 llega para Nochebuena 🎄' : ' Confirmando hasta el 31/1 te queda a $790 (después vuelve a $990).')
-    : precioOk ? ' Confirmando hasta el 31/1 te queda a $790 (después vuelve a $990).' : '';
-  return saludo + ' ¿Pudiste pensarlo? ' + que + entrega + urgencia;
+  // auditor 25/12: corto, según lo último que dijo, sin prometer una reserva y terminando en una pregunta fácil
+  const dijo = String((r.ultIn || {}).resumen || '').replace(/\s+/g, ' '), promo = d <= PRECIO.promoHasta, u = precioUnidad(d);
+  const n = [2, 3].find(k => r.monto === k * PRECIO.promo || r.monto === k * PRECIO.lista) || 1, yaHoy = hayReparto(d) && ahoraH < 13;
+  if (REC_LUGAR.test(dijo) && r.zona !== 'interior') return saludo + ' Podés retirar en Animal Club El Pinar, Av. Giannattasio 5288, o te lo llevamos. ¿Qué te queda mejor?';
+  if (!r.perfume && n === 1 && promo && QC_SI.test(dijo)) return saludo + ' ¿Seguís queriendo el perfume? 💙 Decime cuál y tu ' + (r.zona === 'interior' ? 'ciudad' : 'barrio') + ', y te paso el total.';
+  const abre = n > 1 ? ' ¿Seguís queriendo los ' + n + '? 💙' : r.perfume ? ' ¿Seguís queriendo ' + r.perfume + '? 💙' : ' ¿Seguís buscando perfume? 💙';
+  const total = n > 1 ? 'Te quedan en ' + pesos(n * u) : r.perfume ? 'Está ' + pesos(u) : 'Están ' + pesos(u);
+  // si ya terminó la promo se le avisa el precio nuevo (Ley 17.250)
+  const precio = !promo ? ' Terminó la promo: cada perfume vuelve a ' + pesos(PRECIO.lista) + (n > 1 ? ' (los ' + n + ', ' + pesos(n * u) + ').' : '.')
+    : d === PRECIO.promoHasta ? ' ' + total + ' solo hasta hoy: mañana vuelve a ' + pesos(PRECIO.lista) + '.' : ' ' + total + ' hasta el 31/1.';
+  const llega = yaHoy ? 'pidiéndolo antes de las 13 te llega hoy' : 'si lo pedís hoy, te llega ' + proxRepartoTxt(d);
+  const entrega = r.zona === 'interior' ? ' Va por DAC: llega en 1 o 2 días y el envío sale entre $220 y $250.'
+    : r.zona === 'cadete' ? ' ' + llega.charAt(0).toUpperCase() + llega.slice(1) + '.' : ' En Montevideo, Costa y Las Piedras, ' + llega + '.';
+  const gratis = r.zona === 'interior' ? '' : n > 1 ? (r.zona === 'cadete' ? ' El' : ' Ahí el') + ' envío es gratis con transferencia o Mercado Pago.'
+    : (r.zona === 'cadete' ? ' Llevando 2, el' : ' Llevando 2, ahí el') + ' envío es gratis con transferencia o Mercado Pago.';
+  const cierre = !r.perfume && n === 1 ? ' ¿Cuál te gustó? Si querés, te ayudo a elegir.' : r.zona === 'sin dato' ? ' ¿De qué barrio sos?' : n > 1 ? ' ¿Te los mando?' : ' ¿Te lo mando?';
+  return saludo + abre + precio + entrega + gratis + cierre;
 }
+const REC_LUGAR = /d[oó]nde (est[aá]|queda|se encuentra|los encuentro|tienen|retir)|ubicad|ubicaci[oó]n|\blocal\b/i;
 // nuestro mensaje de recuperación (el texto de textoRecuperar): uno solo por cotización, y no cuenta como "le pasamos precio" aunque diga $790
-const REC_NUESTRO = /¿Pudiste pensarlo\?|último día de la promo a \$790/i;
+const REC_NUESTRO = /¿Pudiste pensarlo\?|último día de la promo a \$790|¿Seguís (queriendo|buscando)|o te lo llevamos\. ¿Qué te queda mejor/i;
 // el cliente ya cerró el tema: no se le insiste
 const REC_NO = /no,? (muchas )?gracias|no (lo |la |los |las )?quiero|no me interesa|ya (lo |la |los |las )?compr[eé]|me lleg[oó]|sin efecto|cancel(o|a|ar|ad[oa]|alo|emos)\b/i;
 let recCache = null, recFirma = '';
