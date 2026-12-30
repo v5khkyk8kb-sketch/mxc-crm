@@ -25,12 +25,14 @@ function hilos() {
   if (HILOS_CACHE && HILOS_CACHE.firma === firma) return HILOS_CACHE.l;
   const l = hilosCalc(); HILOS_CACHE = { firma, l }; return l;
 }
+const minuto = m => String(m.fecha || '').slice(0, 16), ordenId = m => typeof m.id === 'number' ? m.id : Number.MAX_SAFE_INTEGER;
 function hilosCalc() {
   const por = new Map();
   for (const m of todosMsgs()) { let l = por.get(m.empresa_id); if (!l) por.set(m.empresa_id, l = []); l.push(m); }
   return [...por].map(([id, l]) => {
     const e = POR_ID.get(id); if (!e) return null;
-    l.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
+    // las fechas llegan al minuto: en el mismo minuto manda el orden en que se guardaron (30/12)
+    l.sort((a, b) => minuto(b).localeCompare(minuto(a)) || ordenId(b) - ordenId(a));
     const reales = l.filter(m => m.canal !== 'nota'), u = reales[0] || l[0];
     const res = CL().res[claveHilo(id, u)];   // "Resuelto" en la Bandeja: vale hasta que el cliente escriba de nuevo
     return { e, msgs: l, ult: u, ultDir: (dirEf(u) === 'in' && atendido(u)) || (res && res.est === 'hecho') || u.historico ? 'out' : dirEf(u), canales: [...new Set(reales.map(m => m.canal))] };
@@ -628,6 +630,71 @@ async function enviarMail(e, ta, key, boton) {
     toast('Mail enviado a ' + e.email); ruta();
   } catch (err) { boton.disabled = false; alert('No se envió el mail:\n' + err.message); }
 }
+/* Envío al instante en el chat (30/12, Joaquín: "que no tarde 4 segundos en mandarse cada mensaje, que sea instantáneo"): el mensaje aparece
+   apenas tocás y sale por atrás, en orden. Si falla queda ahí, marcado, con Reintentar. ENVIOS no entra en S.mensajes hasta que el servidor
+   confirma: si entrara antes, la sincronización lo subiría y quedaría repetido. */
+let ENVIOS = [], nEnvio = 0; const COLA_ENVIO = new Map(), FOTOS_LISTAS = new Map();   // contacto → fotos elegidas, sin mandar
+// dibujados: ids de los mensajes que el chat ya muestra (para no repetir el que confirmó el servidor)
+const enviosDe = (id, dibujados) => ENVIOS.filter(x => x.e.id === id && !(x.est === 'ok' && dibujados.has(String(x.id)))
+  && !(x.est === 'enviando' && S.mensajes.some(m => typeof m.id === 'number' && m.id > x.desde && dibujados.has(String(m.id)) && m.empresa_id === id && dirEf(m) === 'out' && m.canal === x.canal && m.resumen === x.resumen)));
+function ponerEnvio(e, canal, texto, key, foto) {
+  const x = { k: 'env' + (++nEnvio), e, canal, texto, key, foto, fecha: ahora(), est: 'enviando', resumen: (foto ? '[image]' + (texto ? ' ' + texto : '') : texto).slice(0, 300),
+    desde: S.mensajes.reduce((a, m) => typeof m.id === 'number' && m.id > a ? m.id : a, 0) };
+  if (foto) FOTO_URL.set(x.k, { url: foto.url, vence: Infinity });
+  ENVIOS.push(x); encolarEnvio(x);
+}
+function encolarEnvio(x) { x.est = 'enviando'; x.error = ''; COLA_ENVIO.set(x.e.id, (COLA_ENVIO.get(x.e.id) || Promise.resolve()).then(() => mandarEnvio(x))); pintarEnvios(x.e.id); }
+async function mandarEnvio(x) {
+  const e = POR_ID.get(x.e.id) || x.e, wa = x.canal === 'whatsapp', p = x.plantilla;
+  try {
+    const cuerpo = p ? { empresa_id: e.id, plantilla: p } : { empresa_id: e.id, texto: x.texto, ...(wa ? {} : { canal: x.canal }), ...(x.foto ? { foto: x.foto.b64 } : {}) };
+    const datos = JSON.stringify(cuerpo), tok = await tokenSesion();
+    const r = await fetch(wa ? CFG.waUrl : CFG.metaUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok, apikey: CFG.key }, body: datos,
+      keepalive: datos.length < 50000, signal: AbortSignal.timeout(45000) });   // keepalive: si cerrás la app justo después, el mensaje sale igual
+    const j = await r.json();
+    if (!j.ok) { x.est = 'error'; x.fuera = wa && j.codigo === 'fuera_de_ventana'; x.error = x.fuera ? 'Pasaron más de 24 h: WhatsApp solo deja mandar una plantilla.' : j.error || 'No se pudo mandar'; return pintarEnvios(e.id); }
+    const f = j.fila || {}; x.id = f.id || 'n' + Date.now();
+    if (x.foto && f.adjunto) FOTO_URL.set(f.adjunto, FOTO_URL.get(x.k));
+    if (!S.mensajes.some(m => String(m.id) === String(x.id)))
+      agregarEnviado({ id: x.id, empresa_id: e.id, canal: x.canal, direccion: 'out', fecha: f.fecha || ahora(), resumen: f.resumen || x.resumen, externo_id: f.externo_id || null, ...(f.adjunto ? { adjunto: f.adjunto } : {}) }, j.aviso);
+    x.est = 'ok'; cambiar(e.id, { ultimo_contacto: ahora() }); if (x.key) cerrarAvisoTrasEnviar(e, x.key);
+    pintarEnvios(e.id, true);
+  } catch (err) { x.est = 'error'; x.error = /TypeError|Timeout|Abort/.test(err.name) ? 'Se cortó la conexión. Fijate si llegó antes de reintentar.' : err.message; pintarEnvios(e.id); }
+}
+function burbujaEnvio(x) {
+  const b = burbuja({ canal: x.canal, direccion: 'out', fecha: x.fecha, resumen: x.resumen, ...(x.foto ? { adjunto: x.k } : {}) }, true);
+  const tilde = b.querySelector('.meta svg'); if (x.est !== 'ok' && tilde) tilde.replaceWith(ico(x.est === 'error' ? 'x' : 'clock', 14));
+  if (x.est !== 'error') return b;
+  b.classList.add('fallo');
+  const sacar = () => { ENVIOS = ENVIOS.filter(y => y !== x); pintarEnvios(x.e.id); };
+  return h('div', { class: 'envio-fallo', role: 'alert' }, b, h('small', {}, 'No se mandó. ' + x.error), h('div', { class: 'row' },
+    x.fuera ? h('button', { type: 'button', class: 'sec', onclick: async () => { const p = await dialogoPlantillaWA(x.e); if (p) { x.plantilla = p; x.foto = null; x.texto = p.texto; x.resumen = p.texto.slice(0, 300); x.fuera = false; encolarEnvio(x); } } }, 'Elegir plantilla')
+      : h('button', { type: 'button', class: 'sec', onclick: () => encolarEnvio(x) }, 'Reintentar'),
+    x.texto && !x.plantilla ? h('button', { type: 'button', class: 'sec', onclick: () => { const ta = $('.caja-resp textarea'); if (!ta) return; ta.value = [x.texto, ta.value].filter(Boolean).join('\n'); ta.dataset.editado = '1'; ta._ajustar && ta._ajustar(); ta.focus(); sacar(); } }, 'Editar') : null,
+    h('button', { type: 'button', class: 'sec', onclick: sacar }, 'Borrar')));
+}
+// pinta solo lo que se está mandando: no redibuja el chat, así no se cierra el teclado ni se corta un audio
+function pintarEnvios(id, quieto) {
+  const c = document.querySelector('.chat-env[data-emp="' + id + '"]');
+  if (!c) { const x = ENVIOS.find(y => y.e.id === id && y.est === 'error' && !y.avisado); if (x) { x.avisado = true; toast('No se mandó un mensaje a ' + x.e.nombre + ': abrí el chat'); } return; }
+  c.replaceChildren(...enviosDe(id, c._dibujados).map(burbujaEnvio));
+  if (quieto) return;
+  const caja = c.closest('.chat'); caja.scrollTop = caja.scrollHeight; if (matchMedia('(max-width: 899px)').matches) requestAnimationFrame(alFinalDelChat);
+}
+/* La foto se achica en el celular (1600 px, JPG) para que salga rápido; también convierte las del iPhone. */
+function prepararFoto(archivo) {
+  return new Promise((ok, mal) => {
+    const url = URL.createObjectURL(archivo), img = new Image();
+    img.onerror = () => { URL.revokeObjectURL(url); mal(new Error('No pude abrir esa foto')); };
+    img.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      const u = c.toDataURL('image/jpeg', .85); ok({ url: u, b64: u.split(',')[1] });
+    };
+    img.src = url;
+  });
+}
 // op.chat (la conversación, 15/12): armado como WhatsApp. Arriba una tira que se desliza (canal, Redactar con IA, respuestas rápidas)
 // y abajo la caja que crece sola mientras escribís, con el botón redondo de mandar al lado.
 function bloqueEnvio(e, ta, canalPref, key, ia, extras = [], op = {}) {
@@ -646,7 +713,21 @@ function bloqueEnvio(e, ta, canalPref, key, ia, extras = [], op = {}) {
   let espera = null;                    // envío directo en cuenta regresiva (se puede deshacer)
   const cancelarEspera = msg => { if (!espera) return; clearInterval(espera.t); espera = null; ta.disabled = false; canal.disabled = false; conf.replaceChildren(); pintar(); if (msg) toast(msg); };
   const directo = () => directoML() ? () => enviarML(e, ta, key, enviar) : directoWA() ? () => enviarWA(e, ta, key, enviar) : directoMeta() ? () => enviarMeta(e, canal.value, ta, key, enviar) : directoMail() ? () => enviarMail(e, ta, key, enviar) : null;
-  const enviar = h('button', { class: 'enviar', type: 'button', onclick: () => {
+  const fotos = () => FOTOS_LISTAS.get(e.id) || [], tira = h('div', { class: 'fotos-listas' });
+  const pintarFotos = () => { tira.replaceChildren(...fotos().map(f => h('div', {}, h('img', { src: f.url, alt: 'Foto lista para mandar' }),
+    h('button', { type: 'button', 'aria-label': 'Sacar la foto', onclick: () => { FOTOS_LISTAS.set(e.id, fotos().filter(x => x !== f)); pintarFotos(); } }, ico('x', 16))))); };
+  const alInstante = () => {
+    const texto = textoSinRaya(ta.value).trim(), fs = fotos(), k = canal.value;
+    if (!texto && !fs.length) return (ta.focus(), toast('Escribí la respuesta primero'));
+    if (bloqueada(e)) return toast('Está en No contactar: no se envía nada');
+    const pie = k === 'whatsapp' && fs.length && texto.length <= 1024;   // en Instagram y Facebook el texto va aparte
+    fs.forEach((f, i) => ponerEnvio(e, k, pie && i === 0 ? texto : '', key, f)); if (texto && !pie) ponerEnvio(e, k, texto, key);
+    FOTOS_LISTAS.delete(e.id); pintarFotos(); ta.value = ''; delete ta.dataset.editado; ta._ajustar && ta._ajustar(); ta.focus();
+    const av = document.querySelector('.der>.card.aviso'); if (av) av.remove();
+  };
+  const enviar = h('button', { class: 'enviar', type: 'button', onmousedown: ev => op.chat && ev.preventDefault(), onclick: () => {
+    if (op.chat && (directoWA() || directoMeta())) return alInstante();
+    if (fotos().length) return toast('Las fotos salen por WhatsApp, Instagram o Facebook. Cambiá el canal.');
     const fn = directo();
     if (fn) {
       if (espera) { const go = espera.fn; cancelarEspera(); return go(); }          // segundo toque: mandar ya
@@ -676,8 +757,14 @@ function bloqueEnvio(e, ta, canalPref, key, ia, extras = [], op = {}) {
     ta._ajustar = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 168) + 'px'; };
     ta.addEventListener('input', ta._ajustar); ta.addEventListener('focus', ta._ajustar); setTimeout(ta._ajustar, 0);
     aviso.addEventListener('click', () => aviso.classList.toggle('abierta'));   // en el celu la explicación va en 2 renglones; un toque la abre
-    return h('div', { class: 'envio envio-chat' }, asuntoI, conf, h('div', { class: 'chat-herr' }, canal, ...herr, rapidas), ia.info,
-      h('div', { class: 'chat-escribir' }, ta, enviar), aviso);
+    const elegir = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: async ev => {
+      const l = [...ev.target.files]; ev.target.value = '';
+      for (const a of l.slice(0, 10 - fotos().length)) try { FOTOS_LISTAS.set(e.id, [...fotos(), await prepararFoto(a)]); pintarFotos(); } catch (err) { toast(err.message); }
+      if (l.length > 10) toast('Hasta 10 fotos por vez');
+    } });
+    const foto = h('button', { type: 'button', class: 'sec btn-foto', 'aria-label': 'Mandar una foto', onclick: () => elegir.click() }, ico('image', 22)); pintarFotos();
+    return h('div', { class: 'envio envio-chat' }, asuntoI, conf, tira, h('div', { class: 'chat-herr' }, canal, ...herr, rapidas), ia.info,
+      h('div', { class: 'chat-escribir' }, ...(CON_ARCHIVOS ? [elegir, foto] : []), ta, enviar), aviso);
   }
   return h('div', { class: 'envio' }, asuntoI, ta._etiqueta ? h('label', { class: 'envio-etq' }, ta._etiqueta) : null, ta, rapidas, ia.info, herr.length ? h('div', { class: 'ia-fila' }, herr) : null, h('div', { class: 'envio-fila' }, canal, enviar), aviso, conf);
 }
@@ -796,6 +883,38 @@ function fotoChat(camino) {
   }, () => caja.replaceChildren(h('small', {}, 'Foto (no se pudo cargar)')));
   return caja;
 }
+/* Audios (28/12, Joaquín: "que se puedan escuchar audios desde el CRM"): un toque lo trae (whatsapp-enviar, acción "audio") y suena acá. */
+const CON_ARCHIVOS = !!CFG.archivos;   // fotos para mandar y audios: necesitan la conexión 66 y las funciones nuevas (config.js)
+const ES_AUDIO = /^\[(audio|voice)\]/, ARCHIVO_AUDIO = /\.(ogg|m4a|mp3|aac|amr|wav|webm)$/i;
+function audioChat(m) {
+  const caja = h('div', { class: 'audio-chat' });
+  const link = async camino => {
+    const c = FOTO_URL.get(camino); if (c && c.vence > Date.now()) return c.url;
+    const { data, error } = await db.storage.from('chat').createSignedUrl(camino, 3600); if (error || !data) throw new Error('No se pudo abrir el audio');
+    FOTO_URL.set(camino, { url: data.signedUrl, vence: Date.now() + 50 * 6e4 }); return data.signedUrl;
+  };
+  const falla = t => caja.replaceChildren(boton('Reintentar'), h('small', { role: 'alert' }, t));
+  const abrir = async () => {
+    const b = caja.querySelector('button'); b.disabled = true; b.lastChild.textContent = ' Trayendo…';
+    try {
+      if (!db) throw new Error('Necesita la base conectada');
+      if (!m.adjunto) {
+        const r = await fetch(CFG.waUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await tokenSesion(), apikey: CFG.key }, body: JSON.stringify({ accion: 'audio', mensaje_id: m.id }) });
+        const j = await r.json().catch(() => ({})); if (!j.ok) throw new Error(j.error || 'No se pudo traer el audio');
+        m.adjunto = j.camino;
+      }
+      const a = h('audio', { controls: true, preload: 'metadata', 'aria-label': 'Audio del chat' });
+      a.addEventListener('play', () => document.querySelectorAll('.audio-chat audio').forEach(x => x !== a && x.pause()));   // uno a la vez
+      const alParar = () => setTimeout(() => { if (hayNuevoSinPintar && !escribiendo()) actualizarConBorradores(); }, 300);   // lo que llegó mientras sonaba
+      a.addEventListener('ended', alParar);
+      a.addEventListener('error', () => falla('Este celular no puede reproducirlo. Probá actualizarlo.'), { once: true });
+      a.src = await link(m.adjunto); caja.replaceChildren(a);
+      a.play().catch(() => {});   // el iPhone a veces pide un segundo toque: quedan los controles a la vista
+    } catch (e) { falla(e instanceof TypeError ? 'Sin conexión. Probá de nuevo.' : e.message); }
+  };
+  const boton = t => h('button', { type: 'button', class: 'sec', onclick: abrir }, ico('play', 16), ' ' + t);
+  caja.append(boton('Escuchar audio')); return caja;
+}
 function verFoto(url) {
   const cerrar = () => { capa.remove(); document.removeEventListener('keydown', esc); };
   const esc = ev => { if (ev.key === 'Escape') cerrar(); };
@@ -815,14 +934,15 @@ const burbuja = (m, soloHora, op = {}) => {
   const hora = soloHora === true ? horaDe(m.fecha) : cuando(m.fecha, true);
   const meta = [op.multi && d !== 'int' ? CANAL_CORTO[m.canal] || canalN : '', hora].filter(Boolean).join(' · ');
   const quien = inf ? 'recibido (inferido)' : d === 'in' ? 'recibido' : d === 'int' ? 'nota' : 'enviado';
-  const soloFoto = !!m.adjunto && SOLO_ADJ.test((m.resumen || '').trim());
+  const esAudio = CON_ARCHIVOS && ES_AUDIO.test((m.resumen || '').trim()) || ARCHIVO_AUDIO.test(m.adjunto || ''), soloAudio = esAudio && SOLO_ADJ.test((m.resumen || '').trim());
+  const soloFoto = !!m.adjunto && !esAudio && SOLO_ADJ.test((m.resumen || '').trim());
   // --meta-w: lugar que se le deja a la hora al final del último renglón, para que el texto no le pase por encima (como en WhatsApp)
   return h('div', { class: ['burbuja', d, inf && 'inferido', op.g, soloFoto && 'solo-foto'].filter(Boolean).join(' '), title: [cuando(m.fecha, true), canalN, quien].join(' · '),
       style: '--meta-w:' + Math.round(meta.length * 6.4 + (d === 'out' ? 24 : 10)) + 'px' },
     h('span', { class: 'sr' }, [hora, canalN, quien].join(' · ') + ': '),
     d === 'int' ? h('b', { class: 'nota-etq' }, ico('receipt', 13), ' Nota interna') : null,
-    m.adjunto ? fotoChat(m.adjunto) : null,
-    soloFoto ? null : h('div', { class: 'txt' }, textoMsg(m.resumen, !!m.adjunto)),
+    esAudio ? audioChat(m) : m.adjunto ? fotoChat(m.adjunto) : null,
+    soloFoto ? null : h('div', { class: 'txt' }, soloAudio ? '' : textoMsg(m.resumen, esAudio || !!m.adjunto)),
     h('span', { class: 'meta', 'aria-hidden': 'true' }, meta, d === 'out' ? ico('check', 14) : null));
 };
 // respuestas rápidas fijas: las guardadas de Instagram que aprobó Joaquín (ventas/respuestas-guardadas.md, 7/12/2026). Cortas a propósito.
@@ -919,13 +1039,16 @@ function vHilo(app, id) {
   if (av && !blq) der.append(h('div', { class: 'card aviso p' + av.p }, chipP(av.p), h('p', { class: 'razon' }, ico('sparkles', 18), h('span', {}, av.razon)),
     h('button', { class: 'sec', onclick: () => { ta.value = borrador(av); ta._ajustar && ta._ajustar(); ta.focus(); } }, 'Usar borrador de ' + CL().nombre)));
   const caja = h('div', { class: 'chat' }, msgs.length ? conDias(msgs, { multi: !!hl && hl.canales.filter(c => c !== 'nota').length > 1 }) : vacio('Sin mensajes todavía. Escribí el primero abajo.', 'message'));
+  ENVIOS = ENVIOS.filter(x => !(x.est === 'ok' && x.e.id === e.id));   // los confirmados ya están entre los mensajes
+  const env = h('div', { class: 'chat-env', 'data-emp': e.id }); env._dibujados = new Set(msgs.map(m => String(m.id))); env.append(...enviosDe(e.id, env._dibujados).map(burbujaEnvio));
+  if (env.children.length && !msgs.length) caja.replaceChildren(); caja.append(env);
   der.append(caja); requestAnimationFrame(() => { caja.scrollTop = caja.scrollHeight; });   // lo último que dijo el cliente, a la vista
   const ta = h('textarea', { rows: 1, placeholder: blq ? 'Bloqueado' : 'Escribí un mensaje', 'aria-label': 'Mensaje para ' + e.nombre, disabled: blq });
   const plant = h('select', { disabled: blq, 'aria-label': 'Respuestas rápidas', onchange: ev => { if (ev.target.value) { ta.value = PLANTILLAS[ev.target.value]; ta._ajustar && ta._ajustar(); } ev.target.value = ''; } }, h('option', { value: '' }, 'Respuestas rápidas…'), Object.keys(PLANTILLAS).map(k => h('option', { value: k }, k)));
   const iaH = blq ? { boton: null, info: h('div') } : botonIA(e, ta);
   if (blq) der.append(h('div', { class: 'card caja-resp' }, ta));
   else der.append(h('div', { class: 'card caja-resp' }, bloqueEnvio(e, ta, hl && hl.ult.canal, av && av.key, iaH, [plant], { chat: true }),
-    h('small', { class: 'ayuda-envio' }, (ML_DIRECTO ? 'WhatsApp, Instagram, Facebook y Mercado Libre se mandan' : 'WhatsApp, Instagram y Facebook se mandan') + ' directo desde acá, con 5 segundos para deshacer (Cmd+Enter o Ctrl+Enter en la compu). El mail también sale directo.' + (ML_DIRECTO ? '' : ' Mercado Libre por ahora se responde desde el sistema de Recover: te copia el texto.') + ' Si un canal no deja mandar desde acá, te explica por qué, copia el texto y podés registrar que lo mandaste.')));
+    h('small', { class: 'ayuda-envio' }, (ML_DIRECTO ? 'WhatsApp, Instagram, Facebook y Mercado Libre se mandan' : 'WhatsApp, Instagram y Facebook se mandan') + ' directo desde acá, al instante (Cmd+Enter o Ctrl+Enter en la compu). El mail también sale directo.' + (ML_DIRECTO ? '' : ' Mercado Libre por ahora se responde desde el sistema de Recover: te copia el texto.') + ' Si un canal no deja mandar desde acá, te explica por qué, copia el texto y podés registrar que lo mandaste.')));
   // celular: al abrir la conversación baja directo al último mensaje (como WhatsApp); la caja de respuesta queda fija abajo.
   // Solo al abrirla: si la pantalla se actualiza mientras leés (mensaje nuevo, tocaste un botón), no te mueve.
   // y después de mandar un mensaje, baja hasta el que acabás de mandar (como WhatsApp)
@@ -1091,14 +1214,14 @@ async function cargarAds(zona) {
 /* ---------- menú lateral ---------- */
 const MENU = [
   ['Principal', [['hoy', 'home', 'Hoy'], ['claudio', 'sparkles', 'Claudio · para resolver']]],
-  ['Mensajes', [['bandeja', 'inbox', 'Bandeja (WA · IG · FB · TikTok)'], ['recuperar', 'star', 'Para recuperar (cotizados sin cerrar)'], ['bienvenida', 'heart', 'Bienvenida (seguidores nuevos de Instagram)'], ['seguir', 'instagram', 'Seguir gente (Instagram, de a una)'], ['links', 'cash', 'Links de pago (Mercado Pago)'], ['mails', 'mail', 'Mails']]],   // links: debajo de la Bandeja (16/12, Joaquín)
-  ['CRM', [['contactos', 'users', 'Contactos'], ['prospeccion', 'search', 'Alcance (perfumerías y locales)'], ['rendimiento', 'chart', 'Rendimiento'], ['embudo', 'funnel', 'Embudo de ventas'], ['pipeline', 'kanban', 'Pipeline'], ['seguimiento', 'star', 'Seguimiento especial'], ['embajadores', 'heart', 'Embajadores de la marca'],['ventas', 'cash', 'Ventas'], ['stock', 'cart', 'Stock (perfumes y movimientos)'], ['pedidos', 'cart', 'Pedidos web pagados'], ['gastos', 'receipt', 'Gastos'], ['tareas', 'calendar', 'Agenda y tareas']]],   // gastos: sección propia (17/12, Joaquín)
+  ['Mensajes', [['bandeja', 'inbox', 'Bandeja (WA · IG · FB · TikTok)'], ['recuperar', 'star', 'Para recuperar (cotizados sin cerrar)'], ['bienvenida', 'heart', 'Bienvenida (seguidores nuevos de Instagram)'], ['links', 'cash', 'Links de pago (Mercado Pago)'], ['mails', 'mail', 'Mails']]],   // links: debajo de la Bandeja (16/12, Joaquín)
+  ['CRM', [['contactos', 'users', 'Contactos'], ['prospeccion', 'search', 'Alcance (prospectos y seguir gente)'], ['rendimiento', 'chart', 'Rendimiento'], ['embudo', 'funnel', 'Embudo de ventas'], ['pipeline', 'kanban', 'Pipeline'], ['seguimiento', 'star', 'Seguimiento especial'], ['embajadores', 'heart', 'Embajadores de la marca'],['ventas', 'cash', 'Ventas'], ['stock', 'cart', 'Stock (perfumes y movimientos)'], ['pedidos', 'cart', 'Pedidos web pagados'], ['gastos', 'receipt', 'Gastos'], ['tareas', 'calendar', 'Agenda y tareas']]],   // gastos: sección propia (17/12, Joaquín)
   ['Marketing', [['retargeting', 'clock', 'Retargeting'], ['meta', 'megaphone', 'Meta Ads'], ['instagram', 'instagram', 'Instagram']]],
   ['Sistema', [['sombra', 'sparkles', 'Respuestas en sombra'], ['mas', 'sliders', 'Más y ajustes']]],
   ['Optimización', [['estado', 'funnel', 'Estado del embudo']]]];   // al final de la barra (16/12, Joaquín)
 const TITULOS = { empresa: 'Ficha', cotizar: 'Cotizar', hilo: 'Conversación', rama: 'Rama', mercadolibre: 'Mercado Libre', duplicados: 'Duplicados' };
 const TABS = [['hoy', 'home', 'Hoy'], ['claudio', 'sparkles', 'Claudio'], ['bandeja', 'inbox', 'Bandeja'], ['contactos', 'users', 'Contactos']];
-const ALIAS = { empresa: 'contactos', cotizar: 'contactos', hilo: 'bandeja', rama: 'claudio', mercadolibre: 'ventas' };
+const ALIAS = { seguir: 'prospeccion', empresa: 'contactos', cotizar: 'contactos', hilo: 'bandeja', rama: 'claudio', mercadolibre: 'ventas' };
 function menuTexto(n) {   // "Claudio · para resolver" → Claudio + "para resolver" chiquito; "Bandeja (WA · IG…)" → Bandeja + "WA · IG…"
   const m = n.match(/^(.+?) \((.+)\)$/) || n.match(/^(.+?) · (.+)$/);
   return h('span', { class: 'sp menu-txt' }, h('span', { class: 'menu-t' }, m ? m[1] : n), m ? h('small', { class: 'menu-sub' }, m[2]) : null);
@@ -1132,7 +1255,7 @@ function franjaClaudio() {
 }
 
 /* ---------- Fase 6: prospección (cola del día, embudo, respuesta por rubro). No envía nada solo: cada contacto lo mandás vos. ---------- */
-const TOPE_IG = 15, TOPE_MAIL = 25;   // aprobados por Joaquín: 15 DMs y 25 mails nuevos por día (MAIL_TOPE_DIA en el Apps Script de MXC)
+const TOPE_IG = 20, TOPE_MAIL = 25;   // aprobados por Joaquín: 20 DMs (28/12) y 25 mails nuevos por día (MAIL_TOPE_DIA en el Apps Script de MXC)
 let prospRubro = '', prospCanal = 'todos';
 const nomCorto = e => {   // saludo limpio: sin emojis, sin notas entre paréntesis ni bios largas (se corta en " | ", " - " o " (")
   if (/^\s*\(/.test(e.nombre || '')) return 'ustedes';   // el nombre es solo una nota: corregirlo en la ficha
@@ -1229,7 +1352,7 @@ function vProspeccion(app) {
   const ms = todosMsgs(), hace24 = Date.now() - 864e5;
   const ult = canal => ms.filter(m => m.canal === canal && dirEf(m) === 'out' && m.fecha && new Date(m.fecha.replace(' ', 'T')).getTime() > hace24).length;
   const igHoy = ms.filter(m => m.canal === 'instagram' && dirEf(m) === 'out' && m.fecha && m.fecha.slice(0, 10) === hoy()).length, mail24 = ult('mail');
-  app.append(h('h2', {}, 'Alcance'), bloqueAlcance(leads),
+  app.append(h('h2', {}, 'Alcance'), pestanasAlcance('prospeccion'), bloqueAlcance(leads),
     h('div', { class: 'kpis' }, kpi(leads.length.toLocaleString('es-UY'), 'prospectos sin contactar'), kpi(cont.length.toLocaleString('es-UY'), 'ya contactados'), kpi(cont.length ? Math.round(resp.length / cont.length * 100) + '%' : '–', 'respondieron (' + resp.length + ')'), kpi(igHoy + ' / ' + TOPE_IG, 'DMs Instagram hoy (tope sano)')),
     h('div', { class: 'banner info' }, ico('bell', 18), h('div', {}, 'Reglas: mail primero (cupo Gmail ' + mail24 + ' / ~' + TOPE_MAIL + ' en 24 h), Instagram con tope de ' + TOPE_IG + ' DMs por día, y WhatsApp frío solo como último recurso (te bloquearon el número por esto). Con la tanda de arriba los mails salen solos después de que confirmás; Instagram y WhatsApp los mandás vos.')));
   // embudo
@@ -1362,7 +1485,7 @@ function actualizarTitulo() { try { const n = hilos().filter(x => x.ultDir === '
 /* Alcance de hoy (22/12, Joaquín: "una sección… que sea alcance… contactar perfumerías… 50 por día"). Eligió: perfumerías; 25 mails,
    15 Instagram y 10 WhatsApp por día; WhatsApp lo manda Bruno desde el WhatsApp Business del celu (el CRM no puede escribirle a quien
    nunca escribió). Cuenta los primeros mensajes de hoy a locales del embudo de revendedores y arma la cola de lo que falta en cada canal. */
-const ALCANCE_META = { mail: 25, instagram: 15, whatsapp: 10 };
+const ALCANCE_META = { mail: 25, instagram: 20, whatsapp: 20 };   // 28/12 (Joaquín): 20 de Instagram y 20 de WhatsApp. Mails: 25, el tope del Apps Script (MAIL_TOPE_DIA)
 // auditor 22/12: a un revendedor lo que le importa es el margen, y hay que decir que son inspiraciones (Ley 17.250). Precios del CRM:
 // por mayor $550 desde 8 (PRECIO) y al público el precio de hoy ($790 en promo hasta el 31/1, $990 desde el 1/2, solo).
 // auditor 22/12: a un local que no vende perfumes hay que decirle por qué le encaja. Una frase por rubro ("pueden": no hay todavía

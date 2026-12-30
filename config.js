@@ -9,6 +9,7 @@ window.MXC_CFG = {
   adsUrl: 'https://wmaxtlgqpvwgoyhpbzsn.supabase.co/functions/v1/meta-ads-metricas',  // gasto y resultados de Meta Ads (solo lectura, 9/12)
   igUrl: 'https://wmaxtlgqpvwgoyhpbzsn.supabase.co/functions/v1/instagram-metricas',   // métricas de @mxc.perfumes (9/12)
   metaUrl: 'https://wmaxtlgqpvwgoyhpbzsn.supabase.co/functions/v1/meta-enviar', // responder por Instagram desde el CRM (9/12; Messenger no está conectado)
+  archivos: false,   // mandar fotos y escuchar audios: pasar a true después de subir la conexión 66, whatsapp-enviar y meta-enviar
   vapid: '',   // clave pública VAPID (avisos push) · fase 4
   key: 'sb_publishable_P0frEwzJMyjTYEs_V5DBjA_T1lslo_U'
 };

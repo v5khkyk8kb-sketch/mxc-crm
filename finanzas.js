@@ -2,7 +2,12 @@
    Todo con datos reales del CRM: no se inventan probabilidades. */
 
 /* ---- Gastos y resultado neto (tabla gastos, conexión 29) ---- */
-const CAT_GASTO = ['Publicidad', 'Envíos y fletes', 'Sueldos y comisiones', 'Herramientas y apps', 'Impuestos', 'Otros'];
+const CAT_GASTO = ['Insumos', 'Embalaje', 'Envíos y fletes', 'Publicidad', 'Sueldos y comisiones', 'Herramientas y apps', 'Impuestos', 'Otros'];
+// 28/12: lo que se muestra y la ayuda de cada categoría. 'Insumos' NO se resta: cada venta ya descuenta $210 por perfume (conexión 41 y 64)
+const CAT_NOMBRE = { Insumos: 'Insumos (frascos y perfume)', Embalaje: 'Bolsas, cajas y embalaje', Publicidad: 'Otra publicidad (no Meta)' };
+const CAT_AYUDA = { Insumos: 'Queda anotado, pero no se resta: cada venta ya descuenta el costo de su perfume.', Publicidad: 'Lo de Instagram y Facebook se carga solo. Anotá acá solo lo que pagues por otro lado.',
+  'Envíos y fletes': 'El cadete, la agencia y el retiro de cada venta ya se descuentan solos. Anotá acá solo un flete extra.', 'Sueldos y comisiones': 'Los $50 de Bruno por venta ya se descuentan solos.' };
+const seResta = g => g.categoria !== 'Insumos';
 let GASTOS = null, GASTOS_MES = hoy().slice(0, 7);
 async function cargarGastos(forzar) {
   if (GASTOS && !forzar) return GASTOS;
@@ -14,23 +19,51 @@ async function cargarGastos(forzar) {
 const mesNombre = ym => ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'setiembre', 'octubre', 'noviembre', 'diciembre'][+ym.slice(5, 7) - 1] + ' ' + ym.slice(0, 4);
 const mesMover = (ym, d) => { const x = new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + d, 1); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'); };
 
+/* 28/12 (Joaquín): cuánto quedó en el día o en el mes. Las cuentas las hace la base (resumen_plata, conexión 64): son las mismas que
+   salen en el resumen de Telegram. Lo automático (perfumes, logística, Bruno, comisiones, publicidad de Meta) lleva la marca "solo". */
+let GASTOS_VER = 'dia', GASTOS_DIA = hoy();
+const pesosS = n => (n < 0 ? '-' : '') + pesos(Math.abs(n));
+const diaNombre = f => (f === hoy() ? 'Hoy' : f === sumar(hoy(), -1) ? 'Ayer' : ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'][new Date(f + 'T12:00:00').getDay()]) + ' ' + fmtF(f).slice(0, 5);
+const finDeMes = ym => sumar(mesMover(ym, 1) + '-01', -1);
+function tablaPlata(r) {
+  const fila = (nom, monto, nota, solo) => h('div', { class: 'row plata-fila' }, h('div', { class: 'sp' }, h('span', {}, nom, solo ? h('em', { class: 'plata-solo' }, 'solo') : null), nota ? h('small', {}, nota) : null), h('b', {}, monto));
+  const menos = n => +n ? '−' + pesos(+n) : pesos(0), usd = r.meta_moneda && r.meta_moneda !== 'UYU' && +r.meta_monto;
+  const sinMeta = !r.meta_hoy;
+  return [
+    h('div', { class: 'plata-total ' + (r.queda >= 0 ? 'ok' : 'bad') }, h('small', {}, r.queda >= 0 ? 'Te quedó' : 'Diste pérdida'), h('b', {}, pesosS(+r.queda))),
+    fila(r.ventas + (r.ventas === 1 ? ' venta' : ' ventas'), pesos(+r.vendido), r.sin_cobrar ? r.sin_cobrar + ' sin cobrar todavía' : null, true),
+    fila('Costo de los perfumes', menos(r.perfumes), null, true),
+    fila('Logística', menos(r.logistica), 'Cadete, agencia y retiro', true),
+    fila('Bruno', menos(r.bruno), '$50 por venta por chat', true),
+    +r.comisiones ? fila('Comisiones de cobro', menos(r.comisiones), null, true) : null,
+    fila('Publicidad', sinMeta && !+r.publicidad ? 'Sin dato' : menos(r.publicidad), [usd ? (r.meta_moneda === 'USD' ? 'US$' : r.meta_moneda + ' ') + (+r.meta_monto).toFixed(2).replace('.', ',') + ' en Meta' : null, +r.publicidad_mano ? pesos(+r.publicidad_mano) + ' a mano' : null, +r.publicidad && r.ventas ? pesos(+r.publicidad / r.ventas) + ' por venta' : null, sinMeta ? 'falta lo último de Meta' : null].filter(Boolean).join(' · ') || null, true),
+    +r.otros ? fila('Otros gastos', menos(r.otros), 'Los que cargaste a mano') : null,
+    fila('Insumos comprados', pesos(+r.insumos), 'Aparte: no se restan, el costo ya está en cada perfume'),
+    r.sin_costo ? h('div', { class: 'banner warn' }, r.sin_costo + (r.sin_costo === 1 ? ' venta' : ' ventas') + ' por ' + pesos(+r.vendido_sin_costo) + ' sin costo cargado: no suma a lo que te quedó.') : null,
+  ].filter(Boolean);
+}
+
 function seccionGastos(app) {
   if (!db) return;
   const zona = h('div', {}, esqueleto(2));
-  app.append(h('h3', {}, 'Gastos y resultado neto'), zona);
+  app.append(h('h3', {}, 'Cuánto quedó'), zona);
+  let pedido = 0;
   const pintar = () => {
     if (!document.body.contains(zona)) return;
-    const ym = GASTOS_MES, del = GASTOS.filter(g => String(g.fecha).startsWith(ym));
-    const ventas = S.ventas.filter(v => v.estado !== 'Cancelado' && String(v.fecha || '').startsWith(ym));
-    const conG = ventas.filter(v => v.ganancia != null), gan = conG.reduce((a, v) => a + (+v.ganancia || 0), 0), gasto = del.reduce((a, g) => a + g.monto, 0);
-    const neto = gan - gasto, sinCosto = ventas.length - conG.length;
-    const porCat = CAT_GASTO.concat([...new Set(del.map(g => g.categoria))].filter(c => !CAT_GASTO.includes(c)))
-      .map(c => [c, del.filter(g => g.categoria === c).reduce((a, g) => a + g.monto, 0)]).filter(([, t]) => t);
+    const dia = GASTOS_VER === 'dia', ym = dia ? GASTOS_DIA.slice(0, 7) : GASTOS_MES, clave = dia ? GASTOS_DIA : ym;
+    const del = GASTOS.filter(g => String(g.fecha).startsWith(clave));
+    const plata = h('div', { class: 'plata', 'aria-live': 'polite' }, esqueleto(1)), n = ++pedido;
+    db.rpc('resumen_plata', { p_desde: dia ? GASTOS_DIA : ym + '-01', p_hasta: dia ? GASTOS_DIA : finDeMes(ym) }).then(({ data, error }) => {
+      if (n !== pedido || !plata.isConnected) return;   // ya se cambió de día: esta respuesta es vieja
+      plata.replaceChildren(...(error ? [h('div', { class: 'banner bad' }, /does not exist|schema cache|could not find/i.test(error.message) ? 'Las cuentas automáticas se activan en la próxima actualización. Los gastos ya los podés anotar.' : 'No se pudo calcular: ' + error.message)] : tablaPlata(data)));
+    }, err => { if (n === pedido) plata.replaceChildren(h('div', { class: 'banner bad' }, 'No se pudo calcular: ' + err.message)); });
     // formulario
-    const fFecha = h('input', { type: 'date', value: ym === hoy().slice(0, 7) ? hoy() : ym + '-01', 'aria-label': 'Fecha del gasto' });
-    const fCat = h('select', { 'aria-label': 'Categoría' }, CAT_GASTO.map(c => h('option', {}, c)));
-    const fMonto = h('input', { type: 'number', min: 1, inputmode: 'decimal', placeholder: 'Monto $', 'aria-label': 'Monto en pesos' });
-    const fDet = h('input', { placeholder: 'Detalle (ej: anuncio Instagram)', 'aria-label': 'Detalle', maxlength: 200 });
+    const fFecha = h('input', { type: 'date', max: hoy(), value: dia ? GASTOS_DIA : ym === hoy().slice(0, 7) ? hoy() : ym + '-01', 'aria-label': 'Fecha del gasto' });
+    const ayuda = h('small', { class: 'gasto-ayuda' });
+    const fCat = h('select', { 'aria-label': 'Categoría', onchange: () => ayudar() }, CAT_GASTO.map(c => h('option', { value: c }, CAT_NOMBRE[c] || c)));
+    const ayudar = () => { ayuda.textContent = CAT_AYUDA[fCat.value] || ''; }; ayudar();
+    const fMonto = h('input', { type: 'number', min: 1, step: 'any', inputmode: 'decimal', placeholder: 'Monto $', 'aria-label': 'Monto en pesos' });
+    const fDet = h('input', { placeholder: 'Detalle (ej: 100 frascos)', 'aria-label': 'Detalle', maxlength: 200 });
     const bAdd = h('button', { type: 'submit' }, 'Agregar gasto');
     const form = h('form', { class: 'gasto-form', onsubmit: async ev => {
       ev.preventDefault();
@@ -41,27 +74,28 @@ function seccionGastos(app) {
       const { data, error } = await db.from('gastos').insert({ fecha: fFecha.value, categoria: fCat.value, monto, detalle: fDet.value.trim() || null }).select('id,fecha,categoria,monto,detalle').single();
       bAdd.disabled = false;
       if (error) return alert('No se guardó el gasto: ' + error.message);
-      GASTOS.unshift({ ...data, monto: +data.monto }); GASTOS_MES = data.fecha.slice(0, 7); toast('Gasto guardado'); pintar();
-    } }, fFecha, fCat, fMonto, fDet, bAdd);
+      GASTOS.unshift({ ...data, monto: +data.monto }); GASTOS_MES = data.fecha.slice(0, 7); GASTOS_DIA = data.fecha; toast('Gasto guardado'); pintar();
+    } }, fFecha, fCat, fMonto, fDet, ayuda, bAdd);
+    const tope = dia ? GASTOS_DIA >= hoy() : ym >= hoy().slice(0, 7), mover = d => { if (dia) GASTOS_DIA = sumar(GASTOS_DIA, d); else GASTOS_MES = mesMover(GASTOS_MES, d); pintar(); };
+    const ver = h('div', { class: 'chips-filtro', role: 'group', 'aria-label': 'Ver por día o por mes' }, [['dia', 'Por día'], ['mes', 'Por mes']].map(([k, t]) =>
+      h('button', { type: 'button', class: 'chip' + (GASTOS_VER === k ? ' activo' : ''), 'aria-pressed': String(GASTOS_VER === k), onclick: () => { GASTOS_VER = k; pintar(); } }, t)));
     const nav = h('div', { class: 'row' },
-      h('button', { class: 'sec', type: 'button', 'aria-label': 'Mes anterior', onclick: () => { GASTOS_MES = mesMover(GASTOS_MES, -1); pintar(); } }, '‹'),
-      h('b', { class: 'sp', style: 'text-align:center' }, mesNombre(ym)),
-      h('button', { class: 'sec', type: 'button', 'aria-label': 'Mes siguiente', disabled: ym >= hoy().slice(0, 7), onclick: () => { GASTOS_MES = mesMover(GASTOS_MES, 1); pintar(); } }, '›'));
-    const bCont = h('button', { class: 'sec', type: 'button', onclick: () => exportarMesContador(ym) }, ico('download', 18), ' Planilla del mes para el contador');
-    zona.replaceChildren(h('div', { class: 'card gastos-card' }, nav,
-      h('div', { class: 'kpis' }, kpi(pesos(gan), 'ganancia de las ventas'), kpi(pesos(gasto), 'gastos'), kpi(pesos(neto), 'resultado neto', neto >= 0 ? 'ok' : 'bad')),
-      sinCosto ? h('small', {}, sinCosto + (sinCosto === 1 ? ' venta' : ' ventas') + ' sin costo cargado no suman a la ganancia.') : null,
-      porCat.length ? h('small', {}, porCat.map(([c, t]) => c + ' ' + pesos(t)).join(' · ')) : null,
-      form,
+      h('button', { class: 'sec', type: 'button', 'aria-label': dia ? 'Día anterior' : 'Mes anterior', onclick: () => mover(-1) }, '‹'),
+      h('b', { class: 'sp', style: 'text-align:center' }, dia ? diaNombre(GASTOS_DIA) : mesNombre(ym)),
+      h('button', { class: 'sec', type: 'button', 'aria-label': dia ? 'Día siguiente' : 'Mes siguiente', disabled: tope, onclick: () => mover(1) }, '›'));
+    const bCont = h('button', { class: 'sec', type: 'button', onclick: async ev => { const b = ev.currentTarget; b.disabled = true; try { await exportarMesContador(ym); } finally { b.disabled = false; } } }, ico('download', 18), ' Planilla del mes para el contador');
+    zona.replaceChildren(h('div', { class: 'card gastos-card' }, ver, nav, plata),
+      h('h3', {}, 'Cargar un gasto'), h('div', { class: 'card gastos-card' }, form,
       del.length ? h('div', { class: 'gastos-lista' }, del.map(g => h('div', { class: 'row gasto' },
         h('div', { class: 'sp' }, h('b', {}, pesos(g.monto) + ' · ' + g.categoria), h('small', {}, [fmtF(g.fecha), g.detalle].filter(Boolean).join(' · '))),
         h('button', { class: 'sec', type: 'button', 'aria-label': 'Borrar gasto', onclick: async ev => {
+          const b = ev.currentTarget;
           if (!confirm('¿Borrar el gasto de ' + pesos(g.monto) + ' (' + g.categoria + ')?')) return;
-          ev.currentTarget.disabled = true;
+          b.disabled = true;
           const { error } = await db.from('gastos').delete().eq('id', g.id);
-          if (error) { ev.currentTarget.disabled = false; return alert('No se borró: ' + error.message); }
+          if (error) { b.disabled = false; return alert('No se borró: ' + error.message); }
           GASTOS = GASTOS.filter(x => x.id !== g.id); toast('Gasto borrado'); pintar();
-        } }, 'Borrar')))) : h('small', {}, 'Sin gastos cargados en ' + mesNombre(ym) + '.'), h('div', { class: 'row' }, bCont)));
+        } }, 'Borrar')))) : h('small', {}, 'Sin gastos cargados a mano ' + (dia ? 'ese día.' : 'en ' + mesNombre(ym) + '.')), h('div', { class: 'row' }, bCont)));
   };
   cargarGastos().then(pintar).catch(err => zona.replaceChildren(h('div', { class: 'banner bad' }, err.message)));
 }
@@ -165,17 +199,23 @@ function resumenCompras(e) {
 }
 
 /* ---- Para el contador: un CSV del mes con ventas y gastos (y totales) ---- */
-function exportarMesContador(ym) {
+async function exportarMesContador(ym) {
   const esc = x => { let t = String(x ?? ''); if (typeof x === 'string' && /^(=|@|\t|\r|[+-](?![\d\s]))/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
   const num = n => n == null || n === '' ? '' : String(Math.round(+n * 100) / 100).replace('.', ',');
   const vs = S.ventas.filter(v => v.estado !== 'Cancelado' && String(v.fecha || '').startsWith(ym)).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
   const gs = (GASTOS || []).filter(g => String(g.fecha).startsWith(ym)).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
   const filas = [['VENTAS DE ' + mesNombre(ym).toUpperCase()], ['Fecha', 'Cliente', 'Productos', 'Total cobrado', 'Comisión', 'Costo', 'Ganancia', 'Forma de pago', 'Comprobante', 'Estado']];
   vs.forEach(v => filas.push([fmtF(v.fecha), v.cliente, resumenItems(v.items), num(v.total), num(v.comision), num(v.costo), num(v.ganancia), v.pago, /^archivo:/.test(v.comprobante || '') ? 'Comprobante cargado en el CRM' : (v.mp_pago_id ? 'Mercado Pago ' + v.mp_pago_id : v.comprobante), v.estado]));
-  const sv = k => vs.reduce((a, v) => a + (+v[k] || 0), 0), tg = gs.reduce((a, g) => a + g.monto, 0), gan = sv('ganancia');
+  const sv = k => vs.reduce((a, v) => a + (+v[k] || 0), 0), gan = sv('ganancia');
+  // 28/12: la publicidad de Meta se carga sola (tabla aparte) y los insumos no se restan: ya están en el costo de cada perfume
+  const { data: ads, error: eAds } = await db.from('publicidad_dia').select('fecha,monto,moneda,monto_uyu').gte('fecha', ym + '-01').lte('fecha', finDeMes(ym)).gt('monto', 0).order('fecha');
+  if (eAds) return alert('No se pudo leer la publicidad, así que no armé la planilla: ' + eAds.message);
+  const tAds = ads.reduce((a, x) => a + +x.monto_uyu, 0), tg = gs.reduce((a, g) => a + g.monto, 0) + tAds, tIns = gs.filter(g => !seResta(g)).reduce((a, g) => a + g.monto, 0);
   filas.push(['Total', '', vs.length + ' ventas', num(sv('total')), num(sv('comision')), num(sv('costo')), num(gan)], [], ['GASTOS'], ['Fecha', 'Categoría', 'Detalle', 'Monto']);
   gs.forEach(g => filas.push([fmtF(g.fecha), g.categoria, g.detalle, num(g.monto)]));
-  filas.push(['Total', '', gs.length + ' gastos', num(tg)], [], ['RESULTADO'], ['Ganancia de las ventas', num(gan)], ['Gastos', num(tg)], ['Resultado neto', num(gan - tg)]);
+  ads.forEach(x => filas.push([fmtF(x.fecha), 'Publicidad (Meta)', x.moneda + ' ' + num(x.monto), num(x.monto_uyu)]));
+  filas.push(['Total', '', (gs.length + ads.length) + ' gastos', num(tg)], [], ['RESULTADO'], ['Ganancia de las ventas', num(gan)], ['Gastos (sin insumos)', num(tg - tIns)], ['Resultado neto', num(gan - tg + tIns)]);
+  if (tIns) filas.push(['Insumos por ' + pesos(tIns) + ': no se restan porque el costo de cada perfume ya está en las ventas.']);
   if (vs.some(v => v.ganancia == null)) filas.push(['Ojo: ' + vs.filter(v => v.ganancia == null).length + ' ventas no tienen costo cargado y no suman a la ganancia.']);
   const csv = 'sep=;\n' + filas.map(f => f.map(esc).join(';')).join('\n');
   h('a', { href: URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' })), download: 'mxc-' + ym + '-contador.csv' }).click();
@@ -185,10 +225,10 @@ function exportarMesContador(ym) {
    solo para eso"). Es la misma pieza de antes (anotar, ver el mes, borrar, planilla para el contador), ahora con su lugar. */
 function vGastos(app) {
   app.append(volver('#/ventas', 'Ventas'), h('h2', {}, 'Gastos'),
-    h('p', { class: 'intro' }, 'Anotá acá todo lo que gastás: publicidad, envíos, sueldos, apps… Abajo ves cuánto ganaste en el mes con las ventas, cuánto gastaste y lo que te queda.'));
+    h('p', { class: 'intro' }, 'Lo que dice “solo” se carga sin que hagas nada. El resto lo anotás vos.'));
   if (!db) return app.append(vacio('Los gastos se anotan cuando el CRM está conectado a la base.', 'receipt'));
-  bloqueBruno(app);
   seccionGastos(app);
+  bloqueBruno(app);
 }
 Object.assign(VISTAS, { gastos: vGastos });
 

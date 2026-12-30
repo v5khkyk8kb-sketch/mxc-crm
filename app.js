@@ -991,6 +991,7 @@ const escribiendo = () => {
   const a = document.activeElement;
   if (a && a.tagName === 'INPUT' && a.type !== 'checkbox' && (a.value || '').trim() && a.dataset.editado) return true;
   if (a && a.tagName === 'TEXTAREA' && (a.value || '').trim() && a.dataset.editado) return true;
+  if ([...document.querySelectorAll('.audio-chat audio')].some(x => !x.paused)) return true;   // está sonando un audio: no se corta
   if (/^#\/cotizar/.test(location.hash)) return true;
   if (document.querySelector('[data-esperando]')) return true;                               // hay un envío en cuenta regresiva                                       // la cotización armada vive solo en pantalla
   return [...document.querySelectorAll('textarea')].some(t => (t.value || '').trim() && t.dataset.editado);   // solo cuenta si lo tocaste (los borradores de la IA no frenan el refresco)       // borrador escrito aunque el foco esté en un botón o selector

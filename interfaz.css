@@ -276,3 +276,39 @@ button,.btn,a,summary,label,select{touch-action:manipulation}                   
 .qc{display:grid;gap:12px}.qc-fila{display:grid;gap:6px;padding-top:12px;border-top:1px solid rgba(255,255,255,.1)}.qc-fila .chip{white-space:nowrap}
 .qc .chip.bad{color:var(--bad);border-color:var(--bad)}
 .tanda-rec{display:grid;gap:10px}.tanda-rec .vr-perf-fila b{min-width:28px;text-align:center}
+
+/* 28/12: Gastos, cuánto quedó en el día o en el mes */
+.plata{margin-top:.75rem}
+.plata-total{display:flex;align-items:baseline;justify-content:space-between;gap:.75rem;padding:.25rem 0 .75rem}
+.plata-total small{font-size:15px}
+.plata-total b{font-size:30px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.plata-total.ok b{color:var(--ok)}
+.plata-total.bad b{color:var(--bad)}
+.plata-fila{padding:.5rem 0;border-top:1px solid var(--border);align-items:center;flex-wrap:nowrap}
+.plata-fila .sp{min-width:0}
+.plata-fila small{display:block}
+.plata-fila>b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.plata-solo{font-style:normal;font-size:12px;margin-left:.4rem;padding:.05rem .4rem;border:1px solid var(--border);border-radius:99px;opacity:.75}
+.gasto-ayuda{grid-column:1/-1}
+.gasto-ayuda:empty{display:none}
+.alc-tabs>.btn{flex:1 1 0;min-width:0;flex-direction:column;gap:.1rem;text-align:center;white-space:normal}
+.cadencia{margin-bottom:.75rem}
+.alc-tabs{align-items:stretch}
+.alc-tabs>.btn small{color:inherit;opacity:.85}
+/* Audios del chat (28/12) */
+.audio-chat{display:flex;flex-direction:column;gap:4px;margin:2px 0}
+.audio-chat button{min-height:44px;white-space:nowrap}
+.audio-chat audio{display:block;width:min(260px,62vw);height:44px}
+/* Envío al instante y fotos (30/12) */
+.chat-env{display:flex;flex-direction:column;gap:inherit}
+.chat-env:empty,.fotos-listas:empty{display:none}
+.envio-fallo{align-self:flex-end;display:flex;flex-direction:column;align-items:flex-end;gap:6px;max-width:92%}
+.envio-fallo .burbuja{max-width:100%;outline:1.5px solid var(--bad)}
+.envio-fallo small{color:var(--bad);text-align:right}
+.envio-fallo .row{flex-wrap:wrap;justify-content:flex-end;margin:0}
+.envio-fallo button{min-height:44px}
+.chat-escribir .btn-foto{flex:0 0 46px;width:46px;height:46px;min-height:46px;padding:0;border-radius:50%;justify-content:center}
+.fotos-listas{display:flex;gap:8px;overflow-x:auto;padding:4px 0}
+.fotos-listas>div{position:relative;flex:0 0 76px}
+.fotos-listas img{display:block;width:76px;height:76px;object-fit:cover;border-radius:12px}
+.fotos-listas button{position:absolute;top:0;right:0;width:32px;height:32px;min-height:32px;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,.7);color:#fff;box-shadow:none;justify-content:center}
