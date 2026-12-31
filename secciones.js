@@ -858,7 +858,7 @@ function vBandeja(app) {
 /* Fotos y adjuntos del chat (11/12, "que se puedan ver las fotos que me mandan"). La foto se guarda privada en el bucket
    "chat" (conexión 35) y se ve con un link firmado que dura 1 h. Tocarla la agranda dentro del CRM: no abre otra app ni pestaña. */
 const SOLO_ADJ = /^\[[a-z_]+\]$/;
-const NOMBRE_ADJ = { image: 'Foto', photo: 'Foto', animated_image: 'GIF', video: 'Video', audio: 'Audio', file: 'Archivo', share: 'Publicación compartida', ig_reel: 'Reel', reel: 'Reel',
+const NOMBRE_ADJ = { image: 'Foto', photo: 'Foto', animated_image: 'GIF', video: 'Video', audio: 'Audio', file: 'Archivo', share: 'Publicación compartida', ig_post: 'Publicación compartida', ig_story: 'Historia compartida', ephemeral: 'Foto que se ve una sola vez', ig_reel: 'Reel', reel: 'Reel',
   story_mention: 'Te mencionó en una historia', story_reply: 'Respondió tu historia', template: 'Plantilla', sticker: 'Sticker', like_heart: 'Me gusta', fallback: 'Adjunto', adjunto: 'Adjunto',
   document: 'Archivo', voice: 'Audio', location: 'Ubicación', contacts: 'Contacto', interactive: 'Respuesta', unsupported: 'Adjunto' };   // los de WhatsApp
 // "[image] este mismo" (foto de WhatsApp con texto) → "Foto: este mismo"; con la foto a la vista (sinNombre) → solo "este mismo"
@@ -935,7 +935,7 @@ const burbuja = (m, soloHora, op = {}) => {
   const meta = [op.multi && d !== 'int' ? CANAL_CORTO[m.canal] || canalN : '', hora].filter(Boolean).join(' · ');
   const quien = inf ? 'recibido (inferido)' : d === 'in' ? 'recibido' : d === 'int' ? 'nota' : 'enviado';
   const esAudio = CON_ARCHIVOS && ES_AUDIO.test((m.resumen || '').trim()) || ARCHIVO_AUDIO.test(m.adjunto || ''), soloAudio = esAudio && SOLO_ADJ.test((m.resumen || '').trim());
-  const soloFoto = !!m.adjunto && !esAudio && SOLO_ADJ.test((m.resumen || '').trim());
+  const soloFoto = !!m.adjunto && !esAudio && /^\[(image|photo|sticker|animated_image)\]$/.test((m.resumen || '').trim());   // en lo compartido se ve la imagen y abajo qué es
   // --meta-w: lugar que se le deja a la hora al final del último renglón, para que el texto no le pase por encima (como en WhatsApp)
   return h('div', { class: ['burbuja', d, inf && 'inferido', op.g, soloFoto && 'solo-foto'].filter(Boolean).join(' '), title: [cuando(m.fecha, true), canalN, quien].join(' · '),
       style: '--meta-w:' + Math.round(meta.length * 6.4 + (d === 'out' ? 24 : 10)) + 'px' },
