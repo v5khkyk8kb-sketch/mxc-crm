@@ -514,9 +514,10 @@ const hayReparto = iso => new Date(iso + 'T12:00:00').getDay() !== 0 && !esFeria
 function proxRepartoTxt(d = hoy()) { let p = sumar(d, 1); while (!hayReparto(p)) p = sumar(p, 1);
   return p === sumar(d, 1) ? 'mañana' : 'el ' + DIAS_LARGO[new Date(p + 'T12:00:00').getDay()].toLowerCase() + ' ' + +p.slice(8); }
 const llegaHoy = (d = hoy(), hora = new Date().getHours()) => hayReparto(d) && hora < 13;
-// El Pinar no abre el 24, 25 y 26/12 y vuelve el domingo 27 de 9 a 20 (Joaquín, 25/12). Después de esa hora, los textos vuelven solos a los de siempre
-const RETIRO_AVISO = { desde: '2026-12-24', abre: '2026-12-27', hasta: 20, txt: 'desde el domingo 27, de 9 a 20' };
-const retiroDesde = (d = hoy(), hora = new Date().getHours()) => d >= RETIRO_AVISO.desde && (d < RETIRO_AVISO.abre || (d === RETIRO_AVISO.abre && hora < RETIRO_AVISO.hasta)) ? (d === RETIRO_AVISO.abre ? 'hoy, de 9 a 20' : RETIRO_AVISO.txt) : '';
+// El Pinar no abre el 1/1 (Joaquín, 1/1/2027) y vuelve el sábado 2 con su horario de siempre, de 8 a 14. Después de esa hora, los textos vuelven solos a los de siempre.
+// Para otro feriado, cambiar solo esta línea
+const RETIRO_AVISO = { desde: '2027-01-01', abre: '2027-01-02', hasta: 14, txt: 'desde el sábado 2, de 8 a 14', hoy: 'hoy, de 8 a 14' };
+const retiroDesde = (d = hoy(), hora = new Date().getHours()) => d >= RETIRO_AVISO.desde && (d < RETIRO_AVISO.abre || (d === RETIRO_AVISO.abre && hora < RETIRO_AVISO.hasta)) ? (d === RETIRO_AVISO.abre ? RETIRO_AVISO.hoy : RETIRO_AVISO.txt) : '';
 // cambia el horario fijo de retiro por el real en respuestas rápidas y borradores
 const RX_HORARIO_RETIRO = /(de )?lun(es)? a vie(rnes)?( de)? 8 a 20( ?hs?)?( ?,| y)( los)? s[aá]b(ados?)?( de)? 8 a 14( ?hs?\b)?/gi;
 const conHorarioRetiro = (t, d, hora) => { const r = retiroDesde(d, hora); return r ? String(t).replace(RX_HORARIO_RETIRO, r) : t; };
